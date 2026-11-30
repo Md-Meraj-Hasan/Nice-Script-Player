@@ -14,7 +14,7 @@ _bridge = None
 def install(bridge):
     global _bridge
     _bridge = bridge
-    if getattr(subprocess.run, "_nice_script_player_wrapped", False):
+    if (getattr(subprocess.run, "_nice_script_player_wrapped", False)\n            or getattr(subprocess.run, "_nice_piper_wrapped", False)):
         return
 
     def android_aware_run(args, *pargs, **kwargs):
