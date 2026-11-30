@@ -146,28 +146,33 @@ def main():
     out_path = OUTPUT_DIR / (Path(out_name).stem + ".mp3")
 
     print(f"\nProcessing {len(lines)} lines (Auto-Detecting Language)...")
-    chunk_files = []
+    detected = [(line, detect_language(line)) for line in lines]
+    chunk_files = [TEMP_DIR / f"chunk_{i}.wav" for i in range(1, len(lines) + 1)]
 
-    for i, line in enumerate(lines, 1):
-        lang = detect_language(line)
+    for i, (line, lang) in enumerate(detected, 1):
         gender = "M" if lang in ["arabic", "english"] else "F"
-        c_path = TEMP_DIR / f"chunk_{i}.wav"
-
         print(f"[{i:02d}/{len(lines):02d}] {lang.upper():<7} ({gender}) | {line[:28]}...")
 
-        if is_offline:
+    if is_offline:
+        for i, ((line, lang), c_path) in enumerate(zip(detected, chunk_files), 1):
             onnx_path, json_path = get_piper_model(lang)
             if not onnx_path:
                 print(f"[x] Offline model for '{lang}' missing in assets/voices/")
                 return
-            ok = run_piper(line, onnx_path, json_path, str(c_path), is_arabic=(lang == "arabic"))
-        else:
-            ok = asyncio.run(run_edge(line, lang, str(c_path)))
+            if not run_piper(line, onnx_path, json_path, str(c_path), is_arabic=(lang == "arabic")):
+                print(f"[x] Error generating line {i}")
+                return
+    else:
+        async def generate_online_lines():
+            for i, ((line, lang), c_path) in enumerate(zip(detected, chunk_files), 1):
+                if not await run_edge(line, lang, str(c_path)):
+                    print(f"[x] Error generating line {i}")
+                    return False
+            return True
 
-        if not ok:
-            print(f"[x] Error generating line {i}")
+        # One persistent event loop for all detected-language TTS requests.
+        if not asyncio.run(generate_online_lines()):
             return
-        chunk_files.append(c_path)
 
     print("\nMerging & Applying Audio Acoustics...")
     concat_txt = TEMP_DIR / "list.txt"
