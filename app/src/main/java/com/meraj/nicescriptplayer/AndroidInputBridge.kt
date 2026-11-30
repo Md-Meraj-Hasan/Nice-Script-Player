@@ -26,12 +26,13 @@ class AndroidInputBridge(
     private var pendingAnswer: AtomicReference<String?>? = null
     private var pendingFailure: AtomicReference<String?>? = null
 
-    fun readInput(prompt: String): String {
+    fun readInput(prompt: String, previousOutput: String = ""): String {
         val latch = CountDownLatch(1)
         val answer = AtomicReference<String?>(null)
         val failure = AtomicReference<String?>(null)
-        val canPickTxt = prompt.contains("script name", ignoreCase = true) ||
-            prompt.contains("text file", ignoreCase = true)
+        val promptLower = prompt.lowercase()
+        val canPickTxt = listOf("script name", "text file", "file   (", "file (",
+            "enter voice script", "subtitles file", "file:").any { promptLower.contains(it) }
 
         pendingLatch = latch
         pendingAnswer = answer
@@ -45,7 +46,10 @@ class AndroidInputBridge(
                 }
                 val builder = AlertDialog.Builder(activity)
                     .setTitle("Script input")
-                    .setMessage(prompt.ifBlank { "Enter value" })
+                    .setMessage(
+                        (previousOutput.trim() + if (previousOutput.isNotBlank()) "\n\n" else "" +
+                            prompt.ifBlank { "Enter value" }).takeLast(6000)
+                    )
                     .setView(field)
                     .setPositiveButton("Continue", null)
                     .setNegativeButton("Cancel") { _, _ ->
