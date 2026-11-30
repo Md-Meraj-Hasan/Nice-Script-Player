@@ -650,37 +650,92 @@ private fun refreshFolderStatus() {
     private fun showLiveTerminal(title: String) {
         val screen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 12, 20, 12)
-            setBackgroundColor(0xFF101820.toInt())
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            setBackgroundColor(0xFF0B111B.toInt())
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        heading.addView(TextView(this).apply {
+            text = "LIVE PROCESSING"
+            textSize = 11f
+            letterSpacing = 0.14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF65D6C4.toInt())
+        })
+        heading.addView(TextView(this).apply {
+            text = title
+            textSize = 19f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFF1F5FC.toInt())
+            setPadding(0, dp(3), 0, 0)
+        })
+        header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        val hide = Button(this).apply {
+            text = "HIDE"
+            isAllCaps = false
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF65D6C4.toInt())
+            background = rounded(0xFF1B2A3E.toInt(), 12f)
+            setPadding(dp(12), 0, dp(12), 0)
+            setOnClickListener { terminalDialog?.dismiss() }
+        }
+        header.addView(hide, LinearLayout.LayoutParams(-2, dp(42)))
+        screen.addView(header)
+
         val status = TextView(this).apply {
-            text = "● RUNNING  |  $title"
-            textSize = 13f
+            text = "● RUNNING  |  Preparing…"
+            textSize = 12f
             setTextColor(0xFF7CFC9A.toInt())
-            setPadding(0, 0, 0, 12)
+            setPadding(0, dp(12), 0, dp(10))
         }
+        screen.addView(status)
+
         terminalText = TextView(this).apply {
             text = "Nice Script Player Terminal\n> Initializing…\n"
             textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(0xFFE6EDF3.toInt())
             setTextIsSelectable(true)
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(0xFF111C2B.toInt(), 14f, 0xFF253650.toInt())
         }
-        terminalScroll = ScrollView(this).apply { addView(terminalText) }
-        screen.addView(status)
+        terminalScroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(terminalText, ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
         screen.addView(terminalScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ).apply { topMargin = dp(4) })
+
         terminalDialog = AlertDialog.Builder(this)
-            .setTitle("Live Processing")
             .setView(screen)
-            .setNegativeButton("Hide", null)
             .create()
+        terminalDialog?.setOnShowListener {
+            terminalDialog?.window?.apply {
+                setBackgroundDrawableResource(android.R.color.transparent)
+                setDimAmount(0.72f)
+                setLayout(
+                    (resources.displayMetrics.widthPixels * 0.94).toInt(),
+                    (resources.displayMetrics.heightPixels * 0.78).toInt()
+                )
+            }
+        }
         terminalDialog?.show()
-        terminalDialog?.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.94).toInt(),
-            (resources.displayMetrics.heightPixels * 0.78).toInt()
-        )
     }
 
     private fun appendTerminal(text: String) {
