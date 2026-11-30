@@ -154,7 +154,17 @@ def run_script(script_id, input_values_json, workspace, input_bridge=None):
                 )
         return resolve_script_file_input(prompt, answer, work_dir)
 
-    output = io.StringIO()
+    class LiveConsole(io.StringIO):
+        def write(self, value):
+            count = super().write(value)
+            if input_bridge is not None and value:
+                try:
+                    input_bridge.onConsoleOutput(str(value))
+                except Exception:
+                    pass
+            return count
+
+    output = LiveConsole()
     old_input = builtins.input
     old_cwd = Path.cwd()
     old_workspace = os.environ.get("NICE_SCRIPT_WORKDIR")
