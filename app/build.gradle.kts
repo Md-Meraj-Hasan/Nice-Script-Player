@@ -28,6 +28,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    sourceSets.getByName("main").assets.srcDir(
+        rootProject.file("vendor/piper-kotlin/third-party/espeak-ng/build")
+    )
 }
 
 chaquopy {
@@ -47,4 +51,6 @@ chaquopy {
 dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
+    implementation("dev.ihorshevchuk.piper:piper-engine")
+    implementation("dev.ihorshevchuk.piper:piper-utils")
 }
