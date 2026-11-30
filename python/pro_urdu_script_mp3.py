@@ -180,10 +180,13 @@ def main():
     concat_txt.write_text("\n".join([f"file '{p.resolve()}'" for p in chunk_files]), encoding="utf-8")
 
     raw_voice = TEMP_DIR / "raw_concat.wav"
-    subprocess.run(
+    merge_result = subprocess.run(
         ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c:a", "pcm_s16le", str(raw_voice)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )
+    if merge_result.returncode != 0 or not raw_voice.exists() or raw_voice.stat().st_size == 0:
+        print("\n[x] Chunk merging failed. Original chunks are kept in temp for diagnosis.")
+        return
 
     for p in chunk_files:
         if p.exists(): p.unlink()
@@ -225,10 +228,13 @@ def main():
             str(out_path)
         ]
 
-    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if raw_voice.exists(): raw_voice.unlink()
+    if out_path.exists():
+        out_path.unlink()
+    master_result = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if raw_voice.exists():
+        raw_voice.unlink()
 
-    if out_path.exists() and out_path.stat().st_size > 0:
+    if master_result.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0:
         mb = out_path.stat().st_size / (1024 * 1024)
         print(f"\n[✓] Finished: {out_path.name} ({mb:.2f} MB)")
         print(f"File Path: {out_path}\n")
