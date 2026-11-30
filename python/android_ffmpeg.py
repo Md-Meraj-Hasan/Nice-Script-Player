@@ -14,7 +14,10 @@ _bridge = None
 def install(bridge):
     global _bridge
     _bridge = bridge
-    if (getattr(subprocess.run, "_nice_script_player_wrapped", False)\n            or getattr(subprocess.run, "_nice_piper_wrapped", False)):
+    if (
+        getattr(subprocess.run, "_nice_script_player_wrapped", False)
+        or getattr(subprocess.run, "_nice_piper_wrapped", False)
+    ):
         return
 
     def android_aware_run(args, *pargs, **kwargs):
@@ -36,8 +39,9 @@ def install(bridge):
         if input_value not in (None, b"", ""):
             raise ValueError("Android FFmpeg bridge does not support stdin input")
 
-        payload = _bridge.executeJson(json.dumps([str(x) for x in command]),
-                                      executable == "ffprobe")
+        payload = _bridge.executeJson(
+            json.dumps([str(x) for x in command]), executable == "ffprobe"
+        )
         result = json.loads(str(payload))
         text_mode = bool(kwargs.get("text") or kwargs.get("universal_newlines"))
         stdout = result.get("stdout", "")
@@ -45,11 +49,13 @@ def install(bridge):
         if not text_mode:
             stdout = stdout.encode("utf-8")
             stderr = stderr.encode("utf-8")
-        completed = subprocess.CompletedProcess(args, int(result.get("returncode", 1)),
-                                                stdout, stderr)
+        completed = subprocess.CompletedProcess(
+            args, int(result.get("returncode", 1)), stdout, stderr
+        )
         if kwargs.get("check") and completed.returncode:
-            raise subprocess.CalledProcessError(completed.returncode, args,
-                                                output=stdout, stderr=stderr)
+            raise subprocess.CalledProcessError(
+                completed.returncode, args, output=stdout, stderr=stderr
+            )
         return completed
 
     android_aware_run._nice_script_player_wrapped = True
