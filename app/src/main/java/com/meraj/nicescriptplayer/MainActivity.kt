@@ -297,35 +297,12 @@ private fun refreshFolderStatus() {
         val ids = listOf("book_reader", "offline_script_mp3", "cartoon_talking", "auto_detect_script_mp3",
             "hindi_script_mp3", "pro_urdu_mp3", "male_female_mp3")
         val item = sections[index]
-        try {
-            ensurePythonRuntime()
-            val info = JSONObject(Python.getInstance().getModule("script_runner")
-                .callAttr("get_script_info", ids[index]).toString())
-            if (!info.optBoolean("success")) error(info.optString("error"))
-            val inputs = info.getJSONArray("inputs")
-            val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 8, 28, 8) }
-            val fields = ArrayList<EditText>()
-            for (i in 0 until inputs.length()) {
-                val prompt = inputs.getJSONObject(i).optString("prompt", "Input ${i + 1}")
-                    .replace("\\n", " ").trim().ifBlank { "Input ${i + 1}" }
-                panel.addView(TextView(this).apply { text = prompt; textSize = 13f; setPadding(0, 8, 0, 2) })
-                val field = EditText(this).apply { hint = "Enter value"; isSingleLine = true }
-                fields.add(field); panel.addView(field)
-            }
-            AlertDialog.Builder(this).setTitle(item.first).setView(ScrollView(this).apply { addView(panel) })
-                .setNegativeButton("Cancel", null).setPositiveButton("Run", null).create().also { dialog ->
-                    dialog.setOnShowListener {
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                            val values = JSONArray(); fields.forEach { values.put(it.text.toString()) }
-                            dialog.dismiss(); executeScript(ids[index], item.first, values.toString())
-                        }
-                    }
-                    dialog.show()
-                }
-        } catch (e: Exception) {
-            AlertDialog.Builder(this).setTitle(item.first).setMessage("Input setup failed: ${e.message}")
-                .setPositiveButton("OK", null).show()
-        }
+        AlertDialog.Builder(this)
+            .setTitle(item.first)
+            .setMessage("The original Python workflow will run. Whenever it needs information, an input dialog will appear. Keep the Assets folder connected and put your source files there.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Start") { _, _ -> executeScript(ids[index], item.first, "[]") }
+            .show()
     }
 
     private fun executeScript(id: String, title: String, inputs: String) {
@@ -341,7 +318,7 @@ private fun refreshFolderStatus() {
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
                 copyFromDocumentTree(assetsDoc, assetsDir)
                 val result = JSONObject(Python.getInstance().getModule("script_runner")
-                    .callAttr("run_script", id, inputs, workspace.absolutePath).toString())
+                    .callAttr("run_script", id, inputs, workspace.absolutePath, AndroidInputBridge(this)).toString())
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
                 val outputDir = File(workspace, "outputs")
                 if (result.optBoolean("success") && outputDir.exists()) {
