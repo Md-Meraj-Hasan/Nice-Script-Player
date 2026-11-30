@@ -6,33 +6,46 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 
 class ScriptProcessingService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
+    private val commandReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_UPDATE -> {
+                    val message = intent.getStringExtra(EXTRA_MESSAGE) ?: "Audio generation is running…"
+                    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    manager.notify(NOTIFICATION_ID, buildRunningNotification(message))
+                }
+                ACTION_FINISH -> {
+                    val success = intent.getBooleanExtra(EXTRA_SUCCESS, false)
+                    showCompletionNotification(success)
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    releaseWakeLock()
+                    stopSelf()
+                }
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        val filter = IntentFilter().apply {
+            addAction(ACTION_UPDATE)
+            addAction(ACTION_FINISH)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(commandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(commandReceiver, filter)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_FINISH -> {
-                val success = intent.getBooleanExtra(EXTRA_SUCCESS, false)
-                showCompletionNotification(success)
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                releaseWakeLock()
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            ACTION_UPDATE -> {
-                val message = intent.getStringExtra(EXTRA_MESSAGE) ?: "Audio generation is running…"
-                startForegroundCompat(buildRunningNotification(message))
-                return START_NOT_STICKY
-            }
             else -> {
                 acquireWakeLock()
                 startForegroundCompat(buildRunningNotification("Generating audio in background…"))
@@ -100,6 +113,7 @@ class ScriptProcessingService : Service() {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(commandReceiver) } catch (_: Exception) { }
         releaseWakeLock()
         super.onDestroy()
     }
@@ -122,15 +136,13 @@ class ScriptProcessingService : Service() {
         }
 
         fun update(context: Context, message: String) {
-            val intent = Intent(context, ScriptProcessingService::class.java)
-                .setAction(ACTION_UPDATE).putExtra(EXTRA_MESSAGE, message)
-            context.startService(intent)
+            val intent = Intent(ACTION_UPDATE).setPackage(context.packageName).putExtra(EXTRA_MESSAGE, message)
+            context.sendBroadcast(intent)
         }
 
         fun finish(context: Context, success: Boolean) {
-            val intent = Intent(context, ScriptProcessingService::class.java)
-                .setAction(ACTION_FINISH).putExtra(EXTRA_SUCCESS, success)
-            context.startService(intent)
+            val intent = Intent(ACTION_FINISH).setPackage(context.packageName).putExtra(EXTRA_SUCCESS, success)
+            context.sendBroadcast(intent)
         }
     }
 }
