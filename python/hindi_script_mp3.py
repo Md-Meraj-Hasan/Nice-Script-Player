@@ -180,21 +180,29 @@ def main():
     chunks = split_text(text)
     print(f"\nProcessing {len(chunks)} chunks...")
 
-    chunk_files = []
-    for i, c in enumerate(chunks, 1):
-        c_path = TEMP_DIR / f"c_{i}.wav"
-        if is_offline:
-            _, onnx_p, json_p = selected_voice
-            ok = run_piper(c, onnx_p, json_p, str(c_path))
-        else:
-            _, code, _ = selected_voice
-            ok = asyncio.run(run_edge(c, code, selected_rate, selected_pitch, str(c_path)))
+    chunk_files = [TEMP_DIR / f"c_{i}.wav" for i in range(1, len(chunks) + 1)]
 
-        if not ok:
-            print(f"[x] Error in Part {i}")
+    if is_offline:
+        _, onnx_p, json_p = selected_voice
+        for i, (chunk, c_path) in enumerate(zip(chunks, chunk_files), 1):
+            if not run_piper(chunk, onnx_p, json_p, str(c_path)):
+                print(f"[x] Error in Part {i}")
+                return
+            print(f"✓ Part {i}/{len(chunks)}")
+    else:
+        _, code, _ = selected_voice
+
+        async def generate_online_chunks():
+            for i, (chunk, c_path) in enumerate(zip(chunks, chunk_files), 1):
+                if not await run_edge(chunk, code, selected_rate, selected_pitch, str(c_path)):
+                    print(f"[x] Error in Part {i}")
+                    return False
+                print(f"✓ Part {i}/{len(chunks)}")
+            return True
+
+        # Keep one event loop alive for the complete script instead of recreating it per chunk.
+        if not asyncio.run(generate_online_chunks()):
             return
-        print(f"✓ Part {i}/{len(chunks)}")
-        chunk_files.append(c_path)
 
     # Audio Concat & FX
     print("Merging & Applying FX...")
