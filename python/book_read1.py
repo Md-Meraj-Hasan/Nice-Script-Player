@@ -193,7 +193,6 @@ async def generate_dialogue_audio(text: str, voice_cfg: dict, out_final_wav: Pat
     
     for idx, (seg_text, lang) in enumerate(segments):
         chunk_mp3 = TEMP_DIR / f"seg_part_{os.getpid()}_{idx}.mp3"
-        chunk_wav = TEMP_DIR / f"seg_part_{os.getpid()}_{idx}.wav"
         
         if lang == "ar":
             target_voice = voice_cfg["ar"]
@@ -209,13 +208,8 @@ async def generate_dialogue_audio(text: str, voice_cfg: dict, out_final_wav: Pat
 
         ok = await synthesize_segment(f_text, target_voice, target_rate, voice_cfg["pitch"], voice_cfg["vol"], str(chunk_mp3))
         if ok:
-            subprocess.run([
-                "ffmpeg", "-y", "-i", str(chunk_mp3),
-                "-ar", str(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le",
-                str(chunk_wav)
-            ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            temp_chunks.append(chunk_wav)
-            chunk_mp3.unlink(missing_ok=True)
+            # Keep Edge-TTS MP3 chunks compressed; decode only once during final concat.
+            temp_chunks.append(chunk_mp3)
         else:
             for p in temp_chunks:
                 p.unlink(missing_ok=True)
