@@ -316,7 +316,8 @@ private fun refreshFolderStatus() {
                     tree.findFile("Assets") ?: error("Assets folder missing.")
                 val workspace = File(filesDir, "script-work/$id").apply { mkdirs() }
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
-                copyFromDocumentTree(assetsDoc, assetsDir)
+                copyFromDocumentTree(assetsDoc, workspace)
+                assetsDir.mkdirs()
                 val result = JSONObject(Python.getInstance().getModule("script_runner")
                     .callAttr("run_script", id, inputs, workspace.absolutePath, AndroidInputBridge(this)).toString())
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
