@@ -191,6 +191,9 @@ class MainActivity : Activity() {
         Python.getInstance()
             .getModule("android_ffmpeg")
             .callAttr("install", AndroidFfmpegBridge())
+        Python.getInstance()
+            .getModule("android_piper")
+            .callAttr("install", AndroidPiperBridge(applicationContext))
     }
 
     private fun generateAndPlayTts(phrase: String, online: Boolean, voice: String) {
