@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.chaquo.python")
 }
 
 android {
@@ -11,8 +12,12 @@ android {
         applicationId = "com.meraj.nicescriptplayer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     compileOptions {
@@ -25,6 +30,21 @@ android {
     }
 }
 
+chaquopy {
+    defaultConfig {
+        version = "3.11"
+        pip {
+            install("-r", "../requirements-android.txt")
+        }
+    }
+    sourceSets {
+        getByName("main") {
+            srcDir("../python")
+        }
+    }
+}
+
 dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
 }
