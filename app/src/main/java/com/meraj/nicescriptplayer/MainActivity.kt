@@ -713,7 +713,7 @@ private fun refreshFolderStatus() {
         terminalScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            addView(terminalText, ScrollView.LayoutParams(
+            addView(terminalText, android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
