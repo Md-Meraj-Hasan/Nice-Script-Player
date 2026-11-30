@@ -3,6 +3,8 @@ package com.meraj.nicescriptplayer
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
@@ -399,19 +401,31 @@ private fun refreshFolderStatus() {
                 }
                 runOnUiThread {
                     folderStatus.text = "$title: " + if (result.optBoolean("success")) "Finished" else "Failed"
-                    AlertDialog.Builder(this).setTitle("$title Result").setMessage(message.ifBlank { "No console output." })
-                        .setPositiveButton("OK", null).show()
+                    showCopyableLog("$title Result", message.ifBlank { "No console output." })
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     folderStatus.text = "$title: Failed"
-                    AlertDialog.Builder(this).setTitle("$title Error").setMessage(e.message ?: "Unknown error")
-                        .setPositiveButton("OK", null).show()
+                    showCopyableLog("$title Error", e.stackTraceToString())
                 }
             } finally {
                 ScriptProcessingService.finish(applicationContext, processingSuccess)
             }
         }.start()
+    }
+
+    private fun showCopyableLog(title: String, logText: String) {
+        val fullLog = logText.ifBlank { "No error details available." }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(fullLog)
+            .setNeutralButton("Copy TXT") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("$title log", fullLog))
+                android.widget.Toast.makeText(this, "Log copied. Paste it into a TXT file.", android.widget.Toast.LENGTH_LONG).show()
+            }
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun copyFromDocumentTree(source: DocumentFile, destination: File) {
