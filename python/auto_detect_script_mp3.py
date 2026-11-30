@@ -8,7 +8,7 @@ import edge_tts
 from pypdf import PdfReader
 
 # Directory Setup
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(os.environ.get("NICE_SCRIPT_WORKDIR", Path(__file__).resolve().parent)).resolve()
 TEMP_DIR = BASE_DIR / "temp"
 BGM_DIR = BASE_DIR / "assets" / "bgm"
 OUTPUT_DIR = BASE_DIR / "outputs"
