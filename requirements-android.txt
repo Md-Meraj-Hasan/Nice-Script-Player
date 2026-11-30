@@ -1,0 +1,5 @@
+# Android-compatible Python packages bundled into the APK via Chaquopy.
+# Piper is intentionally excluded: its ONNX/native runtime needs a separate Android ARM64 integration.
+Pillow
+edge-tts
+pypdf
