@@ -364,6 +364,7 @@ private fun refreshFolderStatus() {
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
                 copyFromDocumentTree(assetsDoc, workspace)
                 assetsDir.mkdirs()
+                prepareBackgroundMusic(workspace)
                 ScriptProcessingService.update(applicationContext, "$title: Generating audio…")
                 val result = JSONObject(Python.getInstance().getModule("script_runner")
                     .callAttr("run_script", id, inputs, workspace.absolutePath,
@@ -426,6 +427,47 @@ private fun refreshFolderStatus() {
             }
             .setPositiveButton("OK", null)
             .show()
+    }
+
+    /**
+     * Original Python scripts expect BGM under workspace/assets/bgm, while users
+     * naturally place music in phone Assets/bgm. Normalize both layouts and
+     * provide the two filenames used by the original scripts.
+     */
+    private fun prepareBackgroundMusic(workspace: File) {
+        val canonical = File(workspace, "assets/bgm")
+        canonical.mkdirs()
+        val candidates = listOf(
+            File(workspace, "bgm"),
+            File(workspace, "BGM"),
+            File(workspace, "assets/BGM"),
+            File(workspace, "assets/bgm")
+        )
+        val musicFiles = candidates
+            .filter { it.isDirectory }
+            .flatMap { it.listFiles()?.filter { file ->
+                file.isFile && file.extension.equals("mp3", ignoreCase = true)
+            } ?: emptyList() }
+            .distinctBy { it.absolutePath }
+            .sortedBy { it.name.lowercase() }
+
+        musicFiles.forEach { source ->
+            val target = File(canonical, source.name)
+            if (source.absolutePath != target.absolutePath) {
+                source.copyTo(target, overwrite = true)
+            }
+        }
+
+        val available = canonical.listFiles()?.filter {
+            it.isFile && it.extension.equals("mp3", ignoreCase = true)
+        }?.sortedBy { it.name.lowercase() }.orEmpty()
+        val defaultMusic = available.firstOrNull()
+        if (defaultMusic != null) {
+            listOf("bg_music.mp3", "my_music.mp3").forEach { expectedName ->
+                val expected = File(canonical, expectedName)
+                if (!expected.isFile) defaultMusic.copyTo(expected, overwrite = false)
+            }
+        }
     }
 
     private fun copyFromDocumentTree(source: DocumentFile, destination: File) {
