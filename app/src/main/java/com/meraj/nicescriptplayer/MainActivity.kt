@@ -111,11 +111,7 @@ class MainActivity : Activity() {
                 text = "${index + 1}. ${item.first}"
                 isAllCaps = false
                 setOnClickListener {
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle(item.first)
-                        .setMessage("Source file: ${item.second}\n\nThis section is listed, but the full interactive script workflow is not connected yet. The TTS test above is a separate working integration check.")
-                        .setPositiveButton("OK", null)
-                        .show()
+                    openScriptDialog(index)
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = 10
@@ -288,14 +284,111 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun refreshFolderStatus() {
+    
+private fun refreshFolderStatus() {
         val saved = prefs.getString("assets_tree_uri", null)
-        folderStatus.text = if (saved.isNullOrBlank()) {
-            "Assets folder: Not connected"
-        } else {
-            "Assets folder: Connected (permission saved)\n$saved"
+        val root = saved?.let { DocumentFile.fromTreeUri(this, Uri.parse(it)) }
+        val assets = root?.let { if (prefs.getBoolean("assets_is_root", false)) it else it.findFile("Assets") }
+        folderStatus.text = if (assets == null) "Assets folder: Not connected"
+            else "Assets folder: Connected: ${assets.name}"
+    }
+
+    private fun openScriptDialog(index: Int) {
+        val ids = listOf("book_reader", "offline_script_mp3", "cartoon_talking", "auto_detect_script_mp3",
+            "hindi_script_mp3", "pro_urdu_mp3", "male_female_mp3")
+        val item = sections[index]
+        try {
+            ensurePythonRuntime()
+            val info = JSONObject(Python.getInstance().getModule("script_runner")
+                .callAttr("get_script_info", ids[index]).toString())
+            if (!info.optBoolean("success")) error(info.optString("error"))
+            val inputs = info.getJSONArray("inputs")
+            val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 8, 28, 8) }
+            val fields = ArrayList<EditText>()
+            for (i in 0 until inputs.length()) {
+                val prompt = inputs.getJSONObject(i).optString("prompt", "Input ${i + 1}")
+                    .replace("\\n", " ").trim().ifBlank { "Input ${i + 1}" }
+                panel.addView(TextView(this).apply { text = prompt; textSize = 13f; setPadding(0, 8, 0, 2) })
+                val field = EditText(this).apply { hint = "Enter value"; singleLine = true }
+                fields.add(field); panel.addView(field)
+            }
+            AlertDialog.Builder(this).setTitle(item.first).setView(ScrollView(this).apply { addView(panel) })
+                .setNegativeButton("Cancel", null).setPositiveButton("Run", null).create().also { dialog ->
+                    dialog.setOnShowListener {
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val values = JSONArray(); fields.forEach { values.put(it.text.toString()) }
+                            dialog.dismiss(); executeScript(ids[index], item.first, values.toString())
+                        }
+                    }
+                    dialog.show()
+                }
+        } catch (e: Exception) {
+            AlertDialog.Builder(this).setTitle(item.first).setMessage("Input setup failed: ${e.message}")
+                .setPositiveButton("OK", null).show()
         }
     }
+
+    private fun executeScript(id: String, title: String, inputs: String) {
+        folderStatus.text = "$title: Running…"
+        Thread {
+            try {
+                ensurePythonRuntime()
+                val treeUri = prefs.getString("assets_tree_uri", null) ?: error("Connect Assets folder first.")
+                val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri)) ?: error("Cannot open storage tree.")
+                val assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree else
+                    tree.findFile("Assets") ?: error("Assets folder missing.")
+                val workspace = File(filesDir, "script-work/$id").apply { mkdirs() }
+                val assetsDir = File(workspace, "assets").apply { mkdirs() }
+                copyFromDocumentTree(assetsDoc, assetsDir)
+                val result = JSONObject(Python.getInstance().getModule("script_runner")
+                    .callAttr("run_script", id, inputs, workspace.absolutePath).toString())
+                val outputs = result.optJSONArray("outputs") ?: JSONArray()
+                val outputDir = File(workspace, "outputs")
+                if (result.optBoolean("success") && outputDir.exists()) {
+                    val target = assetsDoc.findFile("outputs")?.takeIf { it.isDirectory }
+                        ?: assetsDoc.createDirectory("outputs") ?: error("Cannot create Assets/outputs")
+                    outputDir.listFiles()?.filter { it.isFile }?.forEach { file ->
+                        target.findFile(file.name)?.delete()
+                        val doc = target.createFile("application/octet-stream", file.name) ?: error("Cannot create ${file.name}")
+                        contentResolver.openOutputStream(doc.uri)?.use { out ->
+                            FileInputStream(file).use { it.copyTo(out) }
+                        } ?: error("Cannot write ${file.name}")
+                    }
+                }
+                val message = buildString {
+                    append(result.optString("stdout"))
+                    if (!result.optBoolean("success)) append("\\nERROR: ").append(result.optString("error"))
+                    if (outputs.length() > 0) {
+                        append("\\n\\nSaved outputs:")
+                        for (i in 0 until outputs.length()) append("\\n").append(outputs.optString(i))
+                    }
+                }
+                runOnUiThread {
+                    folderStatus.text = "$title: " + if (result.optBoolean("success")) "Finished" else "Failed"
+                    AlertDialog.Builder(this).setTitle("$title Result").setMessage(message.ifBlank { "No console output." })
+                        .setPositiveButton("OK", null).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    folderStatus.text = "$title: Failed"
+                    AlertDialog.Builder(this).setTitle("$title Error").setMessage(e.message ?: "Unknown error")
+                        .setPositiveButton("OK", null).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun copyFromDocumentTree(source: DocumentFile, destination: File) {
+        destination.mkdirs()
+        source.listFiles().forEach { child ->
+            val name = child.name ?: return@forEach
+            if (child.isDirectory) copyFromDocumentTree(child, File(destination, name))
+            else if (child.isFile) contentResolver.openInputStream(child.uri)?.use { input ->
+                FileOutputStream(File(destination, name)).use { output -> input.copyTo(output) }
+            }
+        }
+    }
+
 
     override fun onDestroy() {
         player?.release()
