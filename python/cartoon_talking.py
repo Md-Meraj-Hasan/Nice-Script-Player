@@ -494,10 +494,9 @@ def create_scene_video_fast(speech_wav, frame_closed, frame_open, speech_dur, ou
         "ffmpeg", "-y",
         "-f", "concat", "-safe", "0", "-i", str(timeline_file),
         "-i", str(speech_wav),
-        "-c:v", "libx264",
-        "-preset", "veryfast",
-        "-tune", "stillimage",
-        "-crf", "18",
+        # Android FFmpeg build does not include libx264; use the built-in MPEG-4 encoder.
+        "-c:v", "mpeg4",
+        "-q:v", "5",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac",
         "-b:a", "192k",
