@@ -11,7 +11,7 @@ from pypdf import PdfReader
 # -------------------------------------------------------------
 # DIRECTORY SETUP
 # -------------------------------------------------------------
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(os.environ.get("NICE_SCRIPT_WORKDIR", Path(__file__).resolve().parent)).resolve()
 TEMP_DIR = BASE_DIR / "temp"
 OUTPUT_DIR = BASE_DIR / "outputs"
 BGM_DIR = BASE_DIR / "assets" / "bgm"
