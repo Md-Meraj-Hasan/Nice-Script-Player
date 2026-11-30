@@ -4,7 +4,9 @@ The original scripts remain usable on desktop. Android supplies a writable
 workspace and the values collected by its UI; this module adapts input() and
 captures progress without rewriting each script's processing pipeline.
 """
+import builtins
 import contextlib
+import ast
 import importlib.util
 import io
 import json
@@ -24,6 +26,33 @@ SCRIPT_FILES = {
     "male_female_mp3": "male_female_mp3.py",
 }
 
+
+def get_script_info(script_id):
+    """Return ordered input() prompts extracted from the original script."""
+    script_name = SCRIPT_FILES.get(str(script_id))
+    if not script_name:
+        return json.dumps({"success": False, "error": "Unknown script: " + str(script_id)})
+    source = Path(__file__).resolve().parent / script_name
+    try:
+        source_text = source.read_text(encoding="utf-8")
+        tree = ast.parse(source_text)
+        prompts = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if not isinstance(node.func, ast.Name) or node.func.id != "input":
+                continue
+            if not node.args:
+                prompt = ""
+            elif isinstance(node.args[0], ast.Constant):
+                prompt = str(node.args[0].value)
+            else:
+                prompt = ast.get_source_segment(source_text, node.args[0]) or "Enter value"
+            prompts.append({"line": node.lineno, "prompt": prompt})
+        prompts.sort(key=lambda item: item["line"])
+        return json.dumps({"success": True, "id": str(script_id), "title": script_name, "inputs": prompts}, ensure_ascii=False)
+    except Exception as exc:
+        return json.dumps({"success": False, "error": str(exc)})
 
 def run_script(script_id, input_values_json, workspace):
     """Run one original script with UI-provided input() answers.
@@ -60,17 +89,14 @@ def run_script(script_id, input_values_json, workspace):
             )
 
     output = io.StringIO()
-    old_input = __builtins__["input"] if isinstance(__builtins__, dict) else __builtins__.input
+    old_input = builtins.input
     old_cwd = Path.cwd()
     old_workspace = os.environ.get("NICE_SCRIPT_WORKDIR")
     sys.path.insert(0, str(script_dir))
     try:
         os.environ["NICE_SCRIPT_WORKDIR"] = str(work_dir)
         os.chdir(work_dir)
-        if isinstance(__builtins__, dict):
-            __builtins__["input"] = ui_input
-        else:
-            __builtins__.input = ui_input
+        builtins.input = ui_input
 
         module_name = "_nice_android_" + str(script_id)
         spec = importlib.util.spec_from_file_location(module_name, script_dir / script_name)
@@ -100,10 +126,7 @@ def run_script(script_id, input_values_json, workspace):
             "traceback": traceback.format_exc(),
         }, ensure_ascii=False)
     finally:
-        if isinstance(__builtins__, dict):
-            __builtins__["input"] = old_input
-        else:
-            __builtins__.input = old_input
+        builtins.input = old_input
         os.chdir(old_cwd)
         if old_workspace is None:
             os.environ.pop("NICE_SCRIPT_WORKDIR", None)
