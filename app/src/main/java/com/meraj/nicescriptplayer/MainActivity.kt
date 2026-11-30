@@ -373,14 +373,14 @@ private fun refreshFolderStatus() {
                 ScriptProcessingService.update(applicationContext, "$title: Generating audio…")
                 val result = JSONObject(Python.getInstance().getModule("script_runner")
                     .callAttr("run_script", id, inputs, workspace.absolutePath,
-                        AndroidInputBridge(this, workspace) {
+                        AndroidInputBridge(this, workspace, {
                             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                 addCategory(Intent.CATEGORY_OPENABLE)
                                 type = "text/plain"
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                             }
                             startActivityForResult(picker, txtFilePicker)
-                        }, { chunk -> appendTerminal(chunk) }.also { activeInputBridge = it }).toString())
+                        }, { chunk -> appendTerminal(chunk) }).also { activeInputBridge = it }).toString())
                 activeInputBridge = null
                 processingSuccess = result.optBoolean("success")
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
