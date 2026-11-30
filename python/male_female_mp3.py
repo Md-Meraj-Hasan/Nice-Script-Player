@@ -92,7 +92,7 @@ def read_lines_from_file(f_input: str) -> list:
     return [l.strip() for l in raw_text.split("\n") if l.strip()]
 
 # -------------------------------------------------------------
-# AUDIO SYNTHESIS & PRO MASTERING (EXACT ALRATV PIPELINE)
+# AUDIO SYNTHESIS & PRO MASTERING
 # -------------------------------------------------------------
 async def synthesize_segment(text: str, voice_code: str, rate: str, pitch: str, volume: str, out_path: str) -> bool:
     for attempt in range(3):
@@ -102,65 +102,74 @@ async def synthesize_segment(text: str, voice_code: str, rate: str, pitch: str, 
             if Path(out_path).exists() and Path(out_path).stat().st_size > 300:
                 return True
         except Exception:
-            if Path(out_path).exists():
-                try: Path(out_path).unlink()
-                except OSError: pass
-            await asyncio.sleep(0.5)
+            pass
+        if Path(out_path).exists():
+            try:
+                Path(out_path).unlink()
+            except OSError:
+                pass
+        if attempt < 2:
+            await asyncio.sleep(0.5 * (attempt + 1))
     return False
 
-async def generate_dialogue_audio(text: str, voice_cfg: dict, out_final_wav: Path) -> bool:
-    segments = split_into_bracket_segments(text)
-    temp_chunks = []
-    
-    for idx, (seg_text, lang) in enumerate(segments):
-        chunk_mp3 = TEMP_DIR / f"seg_part_{os.getpid()}_{idx}.mp3"
-        if lang == "ar":
-            target_voice = voice_cfg["ar"]
-            target_rate = voice_cfg["ar_rate"]
-            f_text = seg_text
-        else:
-            target_voice = voice_cfg["ur"]
-            target_rate = voice_cfg["ur_rate"]
-            f_text = clean_urdu_pronunciation(seg_text)
 
-        ok = await synthesize_segment(f_text, target_voice, target_rate, voice_cfg["pitch"], voice_cfg["vol"], str(chunk_mp3))
-        if ok:
-            temp_chunks.append(chunk_mp3)
-        else:
-            for p in temp_chunks:
-                if p.exists(): p.unlink()
-            return False
+async def synthesize_dialogue_line(text: str, voice_cfg: dict, line_no: int, semaphore: asyncio.Semaphore):
+    """Create ordered MP3 segments for one dialogue line; no per-line FFmpeg."""
+    async with semaphore:
+        paths = []
+        for idx, (seg_text, lang) in enumerate(split_into_bracket_segments(text)):
+            chunk_mp3 = TEMP_DIR / f"mf_{os.getpid()}_{line_no:05d}_{idx:03d}.mp3"
+            if lang == "ar":
+                target_voice = voice_cfg["ar"]
+                target_rate = voice_cfg["ar_rate"]
+                final_text = seg_text
+            else:
+                target_voice = voice_cfg["ur"]
+                target_rate = voice_cfg["ur_rate"]
+                final_text = clean_urdu_pronunciation(seg_text)
 
-    raw_wav = TEMP_DIR / f"raw_line_{os.getpid()}.wav"
-    concat_txt = TEMP_DIR / f"concat_{os.getpid()}.txt"
-    concat_txt.write_text("\n".join([f"file '{p.resolve()}'" for p in temp_chunks]), encoding="utf-8")
+            ok = await synthesize_segment(
+                final_text, target_voice, target_rate,
+                voice_cfg["pitch"], voice_cfg["vol"], str(chunk_mp3)
+            )
+            if not ok:
+                for path in paths:
+                    if path.exists():
+                        path.unlink()
+                return None
+            paths.append(chunk_mp3)
+        return paths
 
-    subprocess.run([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt),
-        "-c:a", "pcm_s16le", "-ar", str(SAMPLE_RATE), "-ac", "1", str(raw_wav)
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    for p in temp_chunks:
-        if p.exists(): p.unlink()
-    if concat_txt.exists(): concat_txt.unlink()
+async def synthesize_all_dialogues(lines, voice_configs, speaker_names):
+    """Synthesize a few lines concurrently while preserving final dialogue order."""
+    semaphore = asyncio.Semaphore(3)
+    tasks = [
+        synthesize_dialogue_line(line, cfg, index + 1, semaphore)
+        for index, (line, cfg) in enumerate(zip(lines, voice_configs))
+    ]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
 
-    # Exact Studio Voice Filter from alratv_video (Echo, Highpass, Compressor)
-    voice_filter = (
-        "highpass=f=75,lowpass=f=10500,"
-        "acompressor=threshold=-18dB:ratio=3:attack=10:release=100:makeup=4dB,"
-        "aecho=0.8:0.88:80|160:0.08|0.04,"
-        "volume=2.8"
-    )
+    ordered_mp3s = []
+    for index, result in enumerate(results, 1):
+        if isinstance(result, Exception) or result is None:
+            for paths in results:
+                if isinstance(paths, list):
+                    for path in paths:
+                        if path.exists():
+                            path.unlink()
+            raise RuntimeError(f"TTS synthesis failed at dialogue line {index}")
+        ordered_mp3s.extend(result)
+        print(f"  [{index:02d}/{len(lines):02d}] {speaker_names[index - 1]:<6} | {lines[index - 1][:35]}...")
+    return ordered_mp3s
 
-    subprocess.run([
-        "ffmpeg", "-y", "-i", str(raw_wav),
-        "-af", voice_filter,
-        "-ar", str(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le",
-        str(out_final_wav)
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    if raw_wav.exists(): raw_wav.unlink()
-    return out_final_wav.exists() and out_final_wav.stat().st_size > 0
+VOICE_FILTER = (
+    "highpass=f=75,lowpass=f=10500,"
+    "acompressor=threshold=-18dB:ratio=3:attack=10:release=100:makeup=4dB,"
+    "aecho=0.8:0.88:80|160:0.08|0.04,"
+    "volume=2.8"
+)
 
 # -------------------------------------------------------------
 # MAIN PIPELINE
@@ -188,34 +197,51 @@ def main():
     out_final = OUTPUT_DIR / (Path(out_name).stem + ".mp3")
 
     print(f"\nProcessing {len(speech_lines)} dialogue lines...")
-    audio_chunks = []
-
-    for i, s_line in enumerate(speech_lines, 1):
+    voice_configs = []
+    speaker_names = []
+    for i, _line in enumerate(speech_lines, 1):
         if start_with_male:
             v_cfg = selected_voices["asad"] if i % 2 != 0 else selected_voices["uzma"]
             spk_name = "MALE" if i % 2 != 0 else "FEMALE"
         else:
             v_cfg = selected_voices["uzma"] if i % 2 != 0 else selected_voices["asad"]
             spk_name = "FEMALE" if i % 2 != 0 else "MALE"
+        voice_configs.append(v_cfg)
+        speaker_names.append(spk_name)
 
-        c_audio = TEMP_DIR / f"speech_{i:03d}.wav"
-        ok = asyncio.run(generate_dialogue_audio(s_line, v_cfg, c_audio))
-        if not ok:
-            print(f"[x] Synthesis failed at line {i}")
-            return
+    print("[TTS] Running up to 3 dialogue lines concurrently...")
+    try:
+        audio_mp3_segments = asyncio.run(
+            synthesize_all_dialogues(speech_lines, voice_configs, speaker_names)
+        )
+    except Exception as exc:
+        print(f"[x] Synthesis failed: {exc}")
+        return
 
-        audio_chunks.append(c_audio)
-        print(f"  [{i:02d}/{len(speech_lines):02d}] {spk_name:<6} | {s_line[:35]}...")
+    print("\n[FFmpeg] Joining dialogue and applying studio voice filter once...")
+    audio_concat_txt = TEMP_DIR / f"mf_audio_list_{os.getpid()}.txt"
+    master_audio = TEMP_DIR / f"mf_master_audio_{os.getpid()}.wav"
+    audio_concat_txt.write_text(
+        "\n".join([f"file '{p.resolve()}'" for p in audio_mp3_segments]),
+        encoding="utf-8"
+    )
 
-    print("\nMerging Master Audio...")
-    audio_concat_txt = TEMP_DIR / "audio_list.txt"
-    audio_concat_txt.write_text("\n".join([f"file '{p.resolve()}'" for p in audio_chunks]), encoding="utf-8")
-    master_audio = TEMP_DIR / "master_audio.wav"
-
-    subprocess.run([
+    merge_result = subprocess.run([
         "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(audio_concat_txt),
-        "-c:a", "pcm_s16le", str(master_audio)
+        "-af", VOICE_FILTER,
+        "-ar", str(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le",
+        str(master_audio)
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    for path in audio_mp3_segments:
+        if path.exists():
+            path.unlink()
+    if audio_concat_txt.exists():
+        audio_concat_txt.unlink()
+
+    if merge_result.returncode != 0 or not master_audio.exists() or master_audio.stat().st_size == 0:
+        print("[x] Audio merge/mastering failed.")
+        return
 
     # Background Music (assets/bgm/my_music.mp3 at 0.20 volume)
     bgm_file = BGM_DIR / "my_music.mp3"
@@ -245,10 +271,8 @@ def main():
     subprocess.run(cmd_final, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     # Cleanup
-    for p in audio_chunks:
-        if p.exists(): p.unlink()
-    if audio_concat_txt.exists(): audio_concat_txt.unlink()
-    if master_audio.exists(): master_audio.unlink()
+    if master_audio.exists():
+        master_audio.unlink()
 
     if out_final.exists() and out_final.stat().st_size > 0:
         mb = out_final.stat().st_size / (1024 * 1024)
