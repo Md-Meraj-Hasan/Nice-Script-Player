@@ -6,6 +6,7 @@ subprocess commands are passed through unchanged.
 import json
 import os
 import subprocess
+import sys
 
 _original_run = subprocess.run
 _bridge = None
@@ -43,6 +44,10 @@ def install(bridge):
             json.dumps([str(x) for x in command]), executable == "ffprobe"
         )
         result = json.loads(str(payload))
+        returncode = int(result.get("returncode", 1))
+        if returncode != 0:
+            diagnostic = result.get("stderr") or result.get("stdout") or "FFmpeg returned a non-zero exit code"
+            print("[ANDROID FFMPEG ERROR] " + str(diagnostic)[-12000:], file=sys.stderr)
         text_mode = bool(kwargs.get("text") or kwargs.get("universal_newlines"))
         stdout = result.get("stdout", "")
         stderr = result.get("stderr", "")
@@ -50,7 +55,7 @@ def install(bridge):
             stdout = stdout.encode("utf-8")
             stderr = stderr.encode("utf-8")
         completed = subprocess.CompletedProcess(
-            args, int(result.get("returncode", 1)), stdout, stderr
+            args, returncode, stdout, stderr
         )
         if kwargs.get("check") and completed.returncode:
             raise subprocess.CalledProcessError(
