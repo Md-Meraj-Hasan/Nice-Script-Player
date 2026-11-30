@@ -11,6 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout pinned Piper Android engine
+        uses: actions/checkout@v4
+        with:
+          repository: piper-tts-apps/piper-kotlin
+          ref: 287b89079336d0d02f02d2bc96e93b7ca1e72bc5
+          path: vendor/piper-kotlin
+          submodules: recursive
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -18,12 +25,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - uses: android-actions/setup-android@v3
+      - name: Install Piper native build toolchain
+        run: |
+          sdkmanager --install "ndk;27.0.12077973" "cmake;3.22.1"
+          echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+      - name: Prepare Piper native dependencies and phoneme data
+        working-directory: vendor/piper-kotlin
+        run: |
+          bash scripts/fetch-native-deps.sh
+          bash scripts/stage-espeak-data.sh
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
       - name: Verify Python build interpreter
         run: python --version
-      - name: Build debug APK with embedded Python and FFmpeg
+      - name: Build debug APK with embedded Python, FFmpeg and Piper
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
