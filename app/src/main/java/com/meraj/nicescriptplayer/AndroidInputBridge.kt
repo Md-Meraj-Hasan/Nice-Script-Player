@@ -20,8 +20,13 @@ import java.util.concurrent.atomic.AtomicReference
 class AndroidInputBridge(
     private val activity: Activity,
     private val workspace: File,
-    private val requestTxtPicker: () -> Unit
+    private val requestTxtPicker: () -> Unit,
+    private val onConsoleOutput: (String) -> Unit = {}
 ) {
+    fun onConsoleOutput(text: String) {
+        activity.runOnUiThread { onConsoleOutput.invoke(text) }
+    }
+
     private var pendingLatch: CountDownLatch? = null
     private var pendingAnswer: AtomicReference<String?>? = null
     private var pendingFailure: AtomicReference<String?>? = null
