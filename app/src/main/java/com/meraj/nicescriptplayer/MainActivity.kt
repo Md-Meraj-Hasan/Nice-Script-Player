@@ -19,6 +19,10 @@ import androidx.documentfile.provider.DocumentFile
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("nice_script_player", MODE_PRIVATE) }
@@ -274,7 +278,10 @@ class MainActivity : Activity() {
                     ?: selected.createDirectory("Assets")
                     ?: throw IllegalStateException("Could not create Assets folder in selected location")
             }
-            prefs.edit().putString("assets_tree_uri", assetsFolder.uri.toString()).apply()
+            prefs.edit()
+                .putString("assets_tree_uri", parentUri.toString())
+                .putBoolean("assets_is_root", selected.name.equals("Assets", ignoreCase = true))
+                .apply()
             refreshFolderStatus()
         } catch (e: Exception) {
             folderStatus.text = "Assets folder setup failed: ${e.message}"
