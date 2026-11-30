@@ -29,6 +29,8 @@ class MainActivity : Activity() {
     private lateinit var folderStatus: TextView
     private lateinit var ttsStatus: TextView
     private val folderPicker = 7101
+    private val txtFilePicker = 7102
+    private var activeInputBridge: AndroidInputBridge? = null
     private var player: MediaPlayer? = null
     private val sections = listOf(
         "Book Reader" to "book_read1.py",
@@ -286,6 +288,10 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated by platform API; retained for broad Android compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == txtFilePicker) {
+            activeInputBridge?.onTxtFilePicked(if (resultCode == RESULT_OK) data?.data else null)
+            return
+        }
         if (requestCode != folderPicker || resultCode != RESULT_OK) return
         val parentUri: Uri = data?.data ?: return
         val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -347,7 +353,16 @@ private fun refreshFolderStatus() {
                 copyFromDocumentTree(assetsDoc, workspace)
                 assetsDir.mkdirs()
                 val result = JSONObject(Python.getInstance().getModule("script_runner")
-                    .callAttr("run_script", id, inputs, workspace.absolutePath, AndroidInputBridge(this)).toString())
+                    .callAttr("run_script", id, inputs, workspace.absolutePath,
+                        AndroidInputBridge(this, workspace) {
+                            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "text/plain"
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                            }
+                            startActivityForResult(picker, txtFilePicker)
+                        }.also { activeInputBridge = it }).toString())
+                activeInputBridge = null
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
                 val outputDir = File(workspace, "outputs")
                 if (result.optBoolean("success") && outputDir.exists()) {
