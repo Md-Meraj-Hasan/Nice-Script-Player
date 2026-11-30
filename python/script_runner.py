@@ -54,6 +54,68 @@ def get_script_info(script_id):
     except Exception as exc:
         return json.dumps({"success": False, "error": str(exc)})
 
+
+def resolve_script_file_input(prompt, value, workspace):
+    """Resolve a manually typed script filename anywhere under the copied Assets workspace."""
+    prompt_text = str(prompt).lower()
+    if not any(word in prompt_text for word in ("script", "file", "subtitle")):
+        return value
+
+    raw = str(value).strip()
+    if not raw:
+        return value
+
+    root = Path(workspace).resolve()
+    supplied = Path(raw)
+    names = [supplied.name]
+    if not supplied.suffix:
+        names = [supplied.name + ".txt", supplied.name + ".pdf"]
+
+    # Respect an explicitly entered relative path first (for example stories/story.txt).
+    direct_candidates = []
+    for name in names:
+        candidate = supplied if supplied.suffix else supplied.with_name(name)
+        if not candidate.is_absolute():
+            candidate = root / candidate
+        direct_candidates.append(candidate.resolve())
+
+    for candidate in direct_candidates:
+        if candidate.is_file():
+            try:
+                return candidate.relative_to(root).as_posix()
+            except ValueError:
+                return str(candidate)
+
+    # Basename lookup is recursive so files in Assets subfolders are found too.
+    excluded = {"temp", "outputs", "__pycache__"}
+    matches = []
+    wanted = {name.casefold() for name in names}
+    for candidate in root.rglob("*"):
+        if not candidate.is_file() or candidate.name.casefold() not in wanted:
+            continue
+        try:
+            relative = candidate.relative_to(root)
+        except ValueError:
+            continue
+        if any(part.casefold() in excluded for part in relative.parts):
+            continue
+        matches.append(candidate)
+
+    # De-duplicate paths and sort for stable, readable ambiguity messages.
+    matches = sorted(set(matches), key=lambda item: item.as_posix().casefold())
+    if len(matches) == 1:
+        return matches[0].relative_to(root).as_posix()
+    if len(matches) > 1:
+        choices = "\\n".join(
+            "  - " + item.relative_to(root).as_posix() for item in matches
+        )
+        raise ValueError(
+            "Same filename multiple folders mein mila. Exact relative path enter karein:\\n"
+            + choices
+        )
+    return value
+
+
 def run_script(script_id, input_values_json, workspace, input_bridge=None):
     """Run one original script with UI-provided input() answers.
 
@@ -82,13 +144,15 @@ def run_script(script_id, input_values_json, workspace, input_bridge=None):
     def ui_input(prompt=""):
         prompts.append(str(prompt))
         if input_bridge is not None:
-            return str(input_bridge.readInput(str(prompt)))
-        try:
-            return next(answers)
-        except StopIteration:
-            raise RuntimeError(
-                "More input is required. Missing answer for: " + str(prompt)
-            )
+            answer = str(input_bridge.readInput(str(prompt)))
+        else:
+            try:
+                answer = next(answers)
+            except StopIteration:
+                raise RuntimeError(
+                    "More input is required. Missing answer for: " + str(prompt)
+                )
+        return resolve_script_file_input(prompt, answer, work_dir)
 
     output = io.StringIO()
     old_input = builtins.input
