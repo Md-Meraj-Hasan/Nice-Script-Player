@@ -51,6 +51,8 @@ chaquopy {
 dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
+    // Explicit runtime dependency required by FFmpegKit 8.1.7.
+    implementation("com.arthenica:smart-exception-java:0.2.1")
     implementation("dev.ihorshevchuk.piper:piper-engine")
     implementation("dev.ihorshevchuk.piper:piper-utils")
 }
