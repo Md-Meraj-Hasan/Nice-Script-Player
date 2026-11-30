@@ -34,6 +34,9 @@ class MainActivity : Activity() {
     private val txtFilePicker = 7102
     private var activeInputBridge: AndroidInputBridge? = null
     private var player: MediaPlayer? = null
+    private var terminalDialog: AlertDialog? = null
+    private var terminalText: TextView? = null
+    private var terminalScroll: ScrollView? = null
     private val sections = listOf(
         "Book Reader" to "book_read1.py",
         "Offline Script MP3" to "offline_script_mp3.py",
@@ -341,6 +344,8 @@ private fun refreshFolderStatus() {
 
     private fun executeScript(id: String, title: String, inputs: String) {
         folderStatus.text = "$title: Starting background processing…"
+        showLiveTerminal(title)
+        appendTerminal("\n[START] $title\n")
         try {
             ScriptProcessingService.start(this)
         } catch (e: Exception) {
@@ -375,7 +380,7 @@ private fun refreshFolderStatus() {
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                             }
                             startActivityForResult(picker, txtFilePicker)
-                        }.also { activeInputBridge = it }).toString())
+                        }, { chunk -> appendTerminal(chunk) }.also { activeInputBridge = it }).toString())
                 activeInputBridge = null
                 processingSuccess = result.optBoolean("success")
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
@@ -413,6 +418,53 @@ private fun refreshFolderStatus() {
                 ScriptProcessingService.finish(applicationContext, processingSuccess)
             }
         }.start()
+    }
+
+    private fun showLiveTerminal(title: String) {
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 12, 20, 12)
+            setBackgroundColor(0xFF101820.toInt())
+        }
+        val status = TextView(this).apply {
+            text = "● RUNNING  |  $title"
+            textSize = 13f
+            setTextColor(0xFF7CFC9A.toInt())
+            setPadding(0, 0, 0, 12)
+        }
+        terminalText = TextView(this).apply {
+            text = "Nice Script Player Terminal\n> Initializing…\n"
+            textSize = 12f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(0xFFE6EDF3.toInt())
+            setTextIsSelectable(true)
+            setPadding(12, 12, 12, 12)
+        }
+        terminalScroll = ScrollView(this).apply { addView(terminalText) }
+        screen.addView(status)
+        screen.addView(terminalScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        terminalDialog = AlertDialog.Builder(this)
+            .setTitle("Live Processing")
+            .setView(screen)
+            .setNegativeButton("Hide", null)
+            .create()
+        terminalDialog?.show()
+        terminalDialog?.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94).toInt(),
+            (resources.displayMetrics.heightPixels * 0.78).toInt()
+        )
+    }
+
+    private fun appendTerminal(text: String) {
+        runOnUiThread {
+            val view = terminalText ?: return@runOnUiThread
+            view.append(text)
+            if (view.length() > 120000) {
+                view.text = view.text.subSequence(view.length() - 90000, view.length())
+            }
+            terminalScroll?.post { terminalScroll?.fullScroll(ScrollView.FOCUS_DOWN) }
+        }
     }
 
     private fun showCopyableLog(title: String, logText: String) {
