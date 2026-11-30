@@ -35,7 +35,7 @@ class AndroidFfmpegBridge {
                 .put("returncode", code)
                 .put("stdout", session.output ?: "")
                 .put("stderr", buildString {
-                    append(session.allLogsAsString ?: "")
+                    append((session.allLogsAsString ?: "").takeLast(8000))
                     session.failStackTrace?.takeIf { it.isNotBlank() }?.let {
                         if (isNotEmpty()) append("\n")
                         append(it)
