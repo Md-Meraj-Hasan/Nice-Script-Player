@@ -13,8 +13,17 @@ class AndroidFfmpegBridge {
     fun executeJson(argumentsJson: String, probe: Boolean = false): String {
         return try {
             val json = JSONArray(argumentsJson)
-            val args = Array(json.length()) { index -> json.getString(index) }
-            if (args.isEmpty()) throw IllegalArgumentException("Empty FFmpeg command")
+            val command = Array(json.length()) { index -> json.getString(index) }
+            if (command.isEmpty()) throw IllegalArgumentException("Empty FFmpeg command")
+            val executable = command[0].substringAfterLast('/').lowercase()
+            val expected = if (probe) "ffprobe" else "ffmpeg"
+            if (executable != expected) {
+                throw IllegalArgumentException("Expected $expected command, received: ${command[0]}")
+            }
+            // FFmpegKit.executeWithArguments() accepts FFmpeg options only.
+            // subprocess.run() supplies the executable as command[0], so strip it.
+            val args = command.drop(1).toTypedArray()
+            if (args.isEmpty()) throw IllegalArgumentException("No arguments supplied to $expected")
 
             val session = if (probe) {
                 FFprobeKit.executeWithArguments(args)
