@@ -357,7 +357,7 @@ private fun refreshFolderStatus() {
                 }
                 val message = buildString {
                     append(result.optString("stdout"))
-                    if (!result.optBoolean("success)) append("\\nERROR: ").append(result.optString("error"))
+                    if (!result.optBoolean("success")) append("\\nERROR: ").append(result.optString("error"))
                     if (outputs.length() > 0) {
                         append("\\n\\nSaved outputs:")
                         for (i in 0 until outputs.length()) append("\\n").append(outputs.optString(i))
