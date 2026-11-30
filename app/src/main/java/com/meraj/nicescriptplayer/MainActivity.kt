@@ -309,7 +309,7 @@ private fun refreshFolderStatus() {
                 val prompt = inputs.getJSONObject(i).optString("prompt", "Input ${i + 1}")
                     .replace("\\n", " ").trim().ifBlank { "Input ${i + 1}" }
                 panel.addView(TextView(this).apply { text = prompt; textSize = 13f; setPadding(0, 8, 0, 2) })
-                val field = EditText(this).apply { hint = "Enter value"; singleLine = true }
+                val field = EditText(this).apply { hint = "Enter value"; isSingleLine = true }
                 fields.add(field); panel.addView(field)
             }
             AlertDialog.Builder(this).setTitle(item.first).setView(ScrollView(this).apply { addView(panel) })
