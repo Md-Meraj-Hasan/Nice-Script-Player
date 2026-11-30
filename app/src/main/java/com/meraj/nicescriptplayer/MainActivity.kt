@@ -179,13 +179,27 @@ class MainActivity : Activity() {
             }
     }
 
+
+    /**
+     * Starts Chaquopy once and installs the FFmpeg subprocess adapter before
+     * any Python feature is called.
+     */
+    private fun ensurePythonRuntime() {
+        if (!Python.isStarted()) {
+            Python.start(AndroidPlatform(applicationContext))
+        }
+        Python.getInstance()
+            .getModule("android_ffmpeg")
+            .callAttr("install", AndroidFfmpegBridge())
+    }
+
     private fun generateAndPlayTts(phrase: String, online: Boolean, voice: String) {
         ttsStatus.text = if (online) "Generating Online TTS ($voice)…" else "Generating Offline Android TTS…"
         Thread {
             try {
                 val output = File(cacheDir, if (online) "tts_online.mp3" else "tts_offline.wav")
                 if (online) {
-                    if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
+                    ensurePythonRuntime()
                     val result = Python.getInstance().getModule("tts_service")
                         .callAttr("synthesize_online", phrase, voice, output.absolutePath)
                         .toBoolean()
