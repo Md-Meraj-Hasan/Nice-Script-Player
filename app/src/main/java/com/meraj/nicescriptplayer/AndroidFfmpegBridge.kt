@@ -25,7 +25,13 @@ class AndroidFfmpegBridge {
             JSONObject()
                 .put("returncode", code)
                 .put("stdout", session.output ?: "")
-                .put("stderr", session.failStackTrace ?: "")
+                .put("stderr", buildString {
+                    append(session.allLogsAsString ?: "")
+                    session.failStackTrace?.takeIf { it.isNotBlank() }?.let {
+                        if (isNotEmpty()) append("\n")
+                        append(it)
+                    }
+                })
                 .put("success", if (probe) com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode)
                     else com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode))
                 .toString()
