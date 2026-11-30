@@ -31,8 +31,9 @@ class AndroidInputBridge(
         val answer = AtomicReference<String?>(null)
         val failure = AtomicReference<String?>(null)
         val promptLower = prompt.lowercase()
-        val canPickTxt = listOf("script name", "text file", "file   (", "file (",
-            "enter voice script", "subtitles file", "file:").any { promptLower.contains(it) }
+        // Offer the document picker for every source-file prompt, but not output names.
+        val canPickTxt = !promptLower.contains("output") &&
+            listOf("script", "subtitle", "text file", "file", "pdf").any { promptLower.contains(it) }
 
         pendingLatch = latch
         pendingAnswer = answer
