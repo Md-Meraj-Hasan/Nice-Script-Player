@@ -338,10 +338,20 @@ private fun refreshFolderStatus() {
     }
 
     private fun executeScript(id: String, title: String, inputs: String) {
-        folderStatus.text = "$title: Running…"
+        folderStatus.text = "$title: Starting background processing…"
+        try {
+            ScriptProcessingService.start(this)
+        } catch (e: Exception) {
+            folderStatus.text = "$title: Background service failed"
+            AlertDialog.Builder(this).setTitle("Background processing unavailable").setMessage(e.message ?: "Cannot start service").setPositiveButton("OK", null).show()
+            return
+        }
         Thread {
+            var processingSuccess = false
             try {
+                ScriptProcessingService.update(applicationContext, "$title: Preparing runtime…")
                 ensurePythonRuntime()
+                ScriptProcessingService.update(applicationContext, "$title: Reading Assets…")
                 val treeUri = prefs.getString("assets_tree_uri", null) ?: error("Connect Assets folder first.")
                 val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri)) ?: error("Cannot open storage tree.")
                 val assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree else
@@ -352,6 +362,7 @@ private fun refreshFolderStatus() {
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
                 copyFromDocumentTree(assetsDoc, workspace)
                 assetsDir.mkdirs()
+                ScriptProcessingService.update(applicationContext, "$title: Generating audio…")
                 val result = JSONObject(Python.getInstance().getModule("script_runner")
                     .callAttr("run_script", id, inputs, workspace.absolutePath,
                         AndroidInputBridge(this, workspace) {
@@ -363,9 +374,11 @@ private fun refreshFolderStatus() {
                             startActivityForResult(picker, txtFilePicker)
                         }.also { activeInputBridge = it }).toString())
                 activeInputBridge = null
+                processingSuccess = result.optBoolean("success")
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
                 val outputDir = File(workspace, "outputs")
                 if (result.optBoolean("success") && outputDir.exists()) {
+                    ScriptProcessingService.update(applicationContext, "$title: Saving MP3 files…")
                     val target = assetsDoc.findFile("outputs")?.takeIf { it.isDirectory }
                         ?: assetsDoc.createDirectory("outputs") ?: error("Cannot create Assets/outputs")
                     outputDir.listFiles()?.filter { it.isFile }?.forEach { file ->
@@ -395,6 +408,8 @@ private fun refreshFolderStatus() {
                     AlertDialog.Builder(this).setTitle("$title Error").setMessage(e.message ?: "Unknown error")
                         .setPositiveButton("OK", null).show()
                 }
+            } finally {
+                ScriptProcessingService.finish(applicationContext, processingSuccess)
             }
         }.start()
     }
