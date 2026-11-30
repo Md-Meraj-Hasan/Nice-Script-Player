@@ -54,7 +54,7 @@ def get_script_info(script_id):
     except Exception as exc:
         return json.dumps({"success": False, "error": str(exc)})
 
-def run_script(script_id, input_values_json, workspace):
+def run_script(script_id, input_values_json, workspace, input_bridge=None):
     """Run one original script with UI-provided input() answers.
 
     Returns JSON containing success, captured console output and output paths.
@@ -81,6 +81,8 @@ def run_script(script_id, input_values_json, workspace):
 
     def ui_input(prompt=""):
         prompts.append(str(prompt))
+        if input_bridge is not None:
+            return str(input_bridge.readInput(str(prompt)))
         try:
             return next(answers)
         except StopIteration:
