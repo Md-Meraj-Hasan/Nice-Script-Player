@@ -47,7 +47,8 @@ class AndroidInputBridge(
                 val builder = AlertDialog.Builder(activity)
                     .setTitle("Script input")
                     .setMessage(
-                        (previousOutput.trim() + if (previousOutput.isNotBlank()) "\n\n" else "" +
+                        (previousOutput.trim() +
+                            (if (previousOutput.isNotBlank()) "\n\n" else "") +
                             prompt.ifBlank { "Enter value" }).takeLast(6000)
                     )
                     .setView(field)
