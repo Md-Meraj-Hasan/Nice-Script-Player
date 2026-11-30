@@ -93,7 +93,7 @@ class MainActivity : Activity() {
             setOnClickListener { showTtsDialog() }
         })
         ttsStatus = TextView(this).apply {
-            text = "Online: Edge TTS (Uzma / Asad). Offline: Android system TTS; compatible Urdu voice data must be installed."
+            text = "Online: Edge TTS (Uzma / Asad). Offline: Piper; add .onnx and .json voice models under Assets/voices."
             textSize = 12f
             setTextColor(0xFF455066.toInt())
             setPadding(0, 8, 0, 16)
@@ -197,29 +197,50 @@ class MainActivity : Activity() {
     }
 
     private fun generateAndPlayTts(phrase: String, online: Boolean, voice: String) {
-        ttsStatus.text = if (online) "Generating Online TTS ($voice)…" else "Generating Offline Android TTS…"
+        ttsStatus.text = if (online) "Generating Online TTS ($voice)…" else "Generating Offline Piper TTS…"
         Thread {
             try {
-                val output = File(cacheDir, if (online) "tts_online.mp3" else "tts_offline.wav")
+                val output = File(cacheDir, if (online) "tts_online.mp3" else "tts_piper.wav")
+                val playbackFile: File
                 if (online) {
                     ensurePythonRuntime()
                     val result = Python.getInstance().getModule("tts_service")
                         .callAttr("synthesize_online", phrase, voice, output.absolutePath)
                         .toBoolean()
                     if (!result) throw IllegalStateException("Edge TTS did not create an audio file")
+                    playbackFile = output
                 } else {
-                    val bridge = AndroidTtsBridge(this)
-                    try {
-                        if (!bridge.synthesizeToFile(phrase, output.absolutePath, "ur-PK")) {
-                            throw IllegalStateException(bridge.getLastError())
-                        }
-                    } finally {
-                        bridge.shutdown()
+                    val treeUri = prefs.getString("assets_tree_uri", null)
+                        ?: throw IllegalStateException("Connect the Assets folder first.")
+                    val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri))
+                        ?: throw IllegalStateException("Cannot open selected storage folder.")
+                    val assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree
+                        else tree.findFile("Assets") ?: throw IllegalStateException("Assets folder not found.")
+                    val workspace = File(filesDir, "script-work/piper-preview").apply { mkdirs() }
+                    copyFromDocumentTree(assetsDoc, workspace)
+                    val voices = File(workspace, "assets/voices")
+                    val model = voices.listFiles()?.firstOrNull { it.isFile && it.name.endsWith(".onnx", true) }
+                        ?: throw IllegalStateException("No Piper .onnx model found. Put a model and its .json config in Assets/voices.")
+                    val config = File(model.absolutePath + ".json").takeIf { it.isFile }
+                        ?: File(model.parentFile, model.nameWithoutExtension + ".json")
+                    if (!config.isFile) throw IllegalStateException("Piper model config not found: ${config.name}")
+                    val piper = AndroidPiperBridge(applicationContext)
+                    if (!piper.synthesizeToFile(phrase, model.absolutePath, config.absolutePath,
+                            output.absolutePath, 1.0f, 0.667f, 0.8f)) {
+                        throw IllegalStateException(piper.getLastError())
                     }
+                    val mp3 = File(cacheDir, "tts_piper.mp3")
+                    val args = JSONArray().put("-y").put("-i").put(output.absolutePath)
+                        .put("-codec:a").put("libmp3lame").put("-q:a").put("3").put(mp3.absolutePath)
+                    val converted = JSONObject(AndroidFfmpegBridge().executeJson(args.toString()))
+                    if (!converted.optBoolean("success") || !mp3.isFile || mp3.length() == 0L) {
+                        throw IllegalStateException("Piper audio was generated, but MP3 conversion failed: ${converted.optString("stderr")}")
+                    }
+                    playbackFile = mp3
                 }
                 runOnUiThread {
                     ttsStatus.text = "TTS generated successfully. Playing audio…"
-                    playAudio(output)
+                    playAudio(playbackFile)
                 }
             } catch (error: Exception) {
                 runOnUiThread {
