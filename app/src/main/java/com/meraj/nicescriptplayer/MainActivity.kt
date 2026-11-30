@@ -54,85 +54,225 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val root = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 32, 28, 24)
-            setBackgroundColor(0xFFF5F6FA.toInt())
+            setBackgroundColor(0xFF0B1220.toInt())
         }
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, 24)
+            setPadding(dp(20), dp(22), dp(20), dp(30))
         }
-        content.addView(TextView(this).apply {
-            text = "Nice Script Player"
-            textSize = 26f
-            setTextColor(0xFF172033.toInt())
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 8, 0, 18)
-        })
-        content.addView(TextView(this).apply {
-            text = "Connect phone storage. The app creates an Assets folder, or uses the selected folder if it is already named Assets."
-            textSize = 14f
-            setTextColor(0xFF455066.toInt())
-            setPadding(0, 0, 0, 12)
-        })
-        content.addView(Button(this).apply {
-            text = "Create / Connect Assets Folder"
-            setOnClickListener { openFolderPicker() }
-        })
-        folderStatus = TextView(this).apply {
-            textSize = 13f
-            setTextColor(0xFF26354D.toInt())
-            setPadding(0, 8, 0, 18)
-        }
-        content.addView(folderStatus)
 
-        content.addView(TextView(this).apply {
+        // App hero
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(22), dp(20), dp(22))
+            background = rounded(0xFF172943.toInt(), 24f, 0xFF294568.toInt())
+        }
+        hero.addView(TextView(this).apply {
+            text = "NICE SCRIPT PLAYER"
+            textSize = 11f
+            letterSpacing = 0.16f
+            setTextColor(0xFF65D6C4.toInt())
+        })
+        hero.addView(TextView(this).apply {
+            text = "Create. Speak. Share."
+            textSize = 27f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFF5F8FF.toInt())
+            setPadding(0, dp(8), 0, dp(5))
+        })
+        hero.addView(TextView(this).apply {
+            text = "Your complete script-to-audio studio"
+            textSize = 14f
+            setTextColor(0xFFB8C7DA.toInt())
+        })
+        content.addView(hero, matchWrap())
+
+        // Storage card
+        val storage = cardContainer()
+        storage.addView(sectionEyebrow("WORKSPACE"))
+        storage.addView(TextView(this).apply {
+            text = "Phone storage"
+            textSize = 19f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFF1F5FC.toInt())
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        storage.addView(TextView(this).apply {
+            text = "Connect your Assets folder to access scripts, voice models and music."
+            textSize = 13f
+            setTextColor(0xFFAAB8CC.toInt())
+        })
+        val connect = Button(this).apply {
+            text = "＋  CONNECT ASSETS FOLDER"
+            isAllCaps = false
+            textSize = 14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF071923.toInt())
+            background = rounded(0xFF65D6C4.toInt(), 14f)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            setOnClickListener { openFolderPicker() }
+        }
+        storage.addView(connect, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(14) })
+        folderStatus = TextView(this).apply {
+            textSize = 12f
+            setTextColor(0xFF65D6C4.toInt())
+            setPadding(0, dp(11), 0, 0)
+        }
+        storage.addView(folderStatus)
+        content.addView(storage, spacedParams(14))
+
+        // TTS card
+        val tts = cardContainer()
+        tts.addView(sectionEyebrow("VOICE ENGINE"))
+        tts.addView(TextView(this).apply {
             text = "Text-to-Speech"
             textSize = 20f
-            setTextColor(0xFF172033.toInt())
-            setPadding(0, 12, 0, 6)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFF1F5FC.toInt())
+            setPadding(0, dp(5), 0, dp(4))
         })
-        content.addView(Button(this).apply {
-            text = "Test Online / Offline TTS"
+        tts.addView(TextView(this).apply {
+            text = "Online Edge TTS  •  Uzma / Asad\nOffline Piper  •  Your local voice model"
+            textSize = 13f
+            setTextColor(0xFFAAB8CC.toInt())
+        })
+        val test = Button(this).apply {
+            text = "♫   TEST ONLINE / OFFLINE TTS"
             isAllCaps = false
+            textSize = 14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFF4F7FC.toInt())
+            background = rounded(0xFF263B59.toInt(), 14f, 0xFF3B587D.toInt())
             setOnClickListener { showTtsDialog() }
-        })
-        ttsStatus = TextView(this).apply {
-            text = "Online: Edge TTS (Uzma / Asad). Offline: Piper; add .onnx and .json voice models under Assets/voices."
-            textSize = 12f
-            setTextColor(0xFF455066.toInt())
-            setPadding(0, 8, 0, 16)
         }
-        content.addView(ttsStatus)
+        tts.addView(test, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(14) })
+        ttsStatus = TextView(this).apply {
+            text = "Ready to test your voice engine"
+            textSize = 12f
+            setTextColor(0xFF91A4BD.toInt())
+            setPadding(0, dp(10), 0, 0)
+        }
+        tts.addView(ttsStatus)
+        content.addView(tts, spacedParams(14))
+
+        // Script tools
+        content.addView(TextView(this).apply {
+            text = "SCRIPT STUDIO"
+            textSize = 11f
+            letterSpacing = 0.16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF65D6C4.toInt())
+            setPadding(dp(2), dp(12), 0, dp(6))
+        })
+        content.addView(TextView(this).apply {
+            text = "Choose a tool"
+            textSize = 23f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFF1F5FC.toInt())
+            setPadding(0, 0, 0, dp(5))
+        })
+        content.addView(TextView(this).apply {
+            text = "Select a workflow to start creating your audio."
+            textSize = 13f
+            setTextColor(0xFFAAB8CC.toInt())
+            setPadding(0, 0, 0, dp(12))
+        })
+
+        val icons = listOf("📖", "🎧", "🎭", "🔎", "🇮🇳", "🎙️", "👥")
+        val descriptions = listOf(
+            "Read books and create narration",
+            "Generate audio with offline voice",
+            "Create talking cartoon scenes",
+            "Detect script language automatically",
+            "Convert Hindi scripts to MP3",
+            "Professional Urdu audio creation",
+            "Create dialogue with male and female voices"
+        )
+        sections.forEachIndexed { index, item ->
+            val tool = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(15), dp(13), dp(14), dp(13))
+                background = rounded(0xFF151F32.toInt(), 18f, 0xFF253650.toInt())
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { openScriptDialog(index) }
+            }
+            val icon = TextView(this).apply {
+                text = icons[index]
+                textSize = 24f
+                gravity = Gravity.CENTER
+                background = rounded(0xFF22334D.toInt(), 14f)
+            }
+            tool.addView(icon, LinearLayout.LayoutParams(dp(50), dp(50)))
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), 0, dp(5), 0)
+            }
+            labels.addView(TextView(this).apply {
+                text = item.first
+                textSize = 15f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(0xFFF1F5FC.toInt())
+            })
+            labels.addView(TextView(this).apply {
+                text = descriptions[index]
+                textSize = 11f
+                setTextColor(0xFF91A4BD.toInt())
+                setPadding(0, dp(3), 0, 0)
+            })
+            tool.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            tool.addView(TextView(this).apply {
+                text = "›"
+                textSize = 27f
+                setTextColor(0xFF65D6C4.toInt())
+            })
+            content.addView(tool, spacedParams(10))
+        }
 
         content.addView(TextView(this).apply {
-            text = "Script Sections"
-            textSize = 20f
-            setTextColor(0xFF172033.toInt())
-            setPadding(0, 8, 0, 8)
-        })
-        sections.forEachIndexed { index, item ->
-            content.addView(Button(this).apply {
-                text = "${index + 1}. ${item.first}"
-                isAllCaps = false
-                setOnClickListener {
-                    openScriptDialog(index)
-                }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = 10
-            })
-        }
-        content.addView(TextView(this).apply {
-            text = "Runtime integration is in progress. Original Python source files are preserved."
-            textSize = 12f
-            setTextColor(0xFF6B7280.toInt())
-            setPadding(0, 14, 0, 8)
+            text = "NICE SCRIPT PLAYER  •  Made for your creative workflow"
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF71829A.toInt())
+            setPadding(0, dp(22), 0, dp(8))
         })
         scroll.addView(content)
-        root.addView(scroll)
-        setContentView(root)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, -1))
+        setContentView(page)
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun rounded(color: Int, radius: Float, stroke: Int? = null): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius.toInt()).toFloat()
+            stroke?.let { setStroke(dp(1), it) }
+        }
+
+    private fun cardContainer() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(17), dp(17), dp(17), dp(16))
+        background = rounded(0xFF151F32.toInt(), 20f, 0xFF253650.toInt())
+    }
+
+    private fun sectionEyebrow(value: String) = TextView(this).apply {
+        text = value
+        textSize = 10f
+        letterSpacing = 0.15f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextColor(0xFF65D6C4.toInt())
+    }
+
+    private fun matchWrap() = LinearLayout.LayoutParams(-1, -2)
+
+    private fun spacedParams(bottom: Int) = LinearLayout.LayoutParams(-1, -2).apply {
+        bottomMargin = dp(bottom)
     }
 
     private fun showTtsDialog() {
