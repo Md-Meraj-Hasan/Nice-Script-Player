@@ -216,7 +216,9 @@ class MainActivity : Activity() {
                         ?: throw IllegalStateException("Cannot open selected storage folder.")
                     val assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree
                         else tree.findFile("Assets") ?: throw IllegalStateException("Assets folder not found.")
-                    val workspace = File(filesDir, "script-work/piper-preview").apply { mkdirs() }
+                    val workspace = File(filesDir, "script-work/piper-preview")
+                    workspace.deleteRecursively()
+                    workspace.mkdirs()
                     copyFromDocumentTree(assetsDoc, workspace)
                     val voices = File(workspace, "assets/voices")
                     val model = voices.listFiles()?.firstOrNull { it.isFile && it.name.endsWith(".onnx", true) }
@@ -338,7 +340,9 @@ private fun refreshFolderStatus() {
                 val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri)) ?: error("Cannot open storage tree.")
                 val assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree else
                     tree.findFile("Assets") ?: error("Assets folder missing.")
-                val workspace = File(filesDir, "script-work/$id").apply { mkdirs() }
+                val workspace = File(filesDir, "script-work/$id")
+                workspace.deleteRecursively()
+                workspace.mkdirs()
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
                 copyFromDocumentTree(assetsDoc, workspace)
                 assetsDir.mkdirs()
