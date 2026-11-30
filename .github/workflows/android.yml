@@ -25,9 +25,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - uses: android-actions/setup-android@v3
       - name: Install Piper native build toolchain
         run: |
+          yes | sdkmanager --licenses >/dev/null
           sdkmanager --install "ndk;27.0.12077973" "cmake;3.22.1"
           echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
       - name: Prepare Piper native dependencies and phoneme data
