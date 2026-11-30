@@ -176,12 +176,14 @@ def run_script(script_id, input_values_json, workspace, input_bridge=None):
             for path in (work_dir / "outputs").glob("*")
             if path.is_file()
         ]
+        completed = bool(produced)
         return json.dumps({
-            "success": True,
+            "success": completed,
             "stdout": output.getvalue(),
             "prompts": prompts,
             "unused_inputs": remaining,
             "outputs": produced,
+            "error": "" if completed else "Script finished without creating an output file. Check the processing log above.",
         }, ensure_ascii=False)
     except Exception as exc:
         return json.dumps({
