@@ -525,16 +525,19 @@ private fun refreshFolderStatus() {
                 processingSuccess = result.optBoolean("success")
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
                 val outputDir = File(workspace, "outputs")
+                val savedMedia = arrayListOf<Pair<String, Uri>>()
                 if (result.optBoolean("success") && outputDir.exists()) {
-                    ScriptProcessingService.update(applicationContext, "$title: Saving MP3 files…")
+                    ScriptProcessingService.update(applicationContext, "$title: Saving output files…")
                     val target = assetsDoc.findFile("outputs")?.takeIf { it.isDirectory }
                         ?: assetsDoc.createDirectory("outputs") ?: error("Cannot create Assets/outputs")
                     outputDir.listFiles()?.filter { it.isFile }?.forEach { file ->
                         target.findFile(file.name)?.delete()
-                        val doc = target.createFile("application/octet-stream", file.name) ?: error("Cannot create ${file.name}")
+                        val mime = mediaMimeType(file.name)
+                        val doc = target.createFile(mime, file.name) ?: error("Cannot create ${file.name}")
                         contentResolver.openOutputStream(doc.uri)?.use { out ->
                             FileInputStream(file).use { it.copyTo(out) }
                         } ?: error("Cannot write ${file.name}")
+                        savedMedia.add(file.name to doc.uri)
                     }
                 }
                 val message = buildString {
@@ -547,7 +550,11 @@ private fun refreshFolderStatus() {
                 }
                 runOnUiThread {
                     folderStatus.text = "$title: " + if (result.optBoolean("success")) "Finished" else "Failed"
-                    showCopyableLog("$title Result", message.ifBlank { "No console output." })
+                    if (result.optBoolean("success") && savedMedia.isNotEmpty()) {
+                        showMediaOutputsDialog("$title Complete", savedMedia, message)
+                    } else {
+                        showCopyableLog("$title Result", message.ifBlank { "No console output." })
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -558,6 +565,86 @@ private fun refreshFolderStatus() {
                 ScriptProcessingService.finish(applicationContext, processingSuccess)
             }
         }.start()
+    }
+
+    private fun mediaMimeType(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
+        "mp3" -> "audio/mpeg"
+        "wav" -> "audio/wav"
+        "m4a" -> "audio/mp4"
+        "aac" -> "audio/aac"
+        "ogg", "opus" -> "audio/ogg"
+        "flac" -> "audio/flac"
+        "mp4", "m4v" -> "video/mp4"
+        "mkv" -> "video/x-matroska"
+        "webm" -> "video/webm"
+        "3gp" -> "video/3gpp"
+        "avi" -> "video/x-msvideo"
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "pdf" -> "application/pdf"
+        "txt" -> "text/plain"
+        else -> "*/*"
+    }
+
+    private fun showMediaOutputsDialog(
+        title: String,
+        files: List<Pair<String, Uri>>,
+        logText: String
+    ) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            setBackgroundColor(0xFF101827.toInt())
+        }
+        panel.addView(TextView(this).apply {
+            text = "Your files are ready. Tap a file to open it in a compatible player."
+            textSize = 14f
+            setTextColor(0xFFE6EDF7.toInt())
+            setPadding(0, 0, 0, dp(12))
+        })
+        files.forEach { (name, uri) ->
+            val mime = mediaMimeType(name)
+            val action = when {
+                mime.startsWith("audio/") -> "▶  PLAY AUDIO"
+                mime.startsWith("video/") -> "▶  PLAY VIDEO"
+                else -> "↗  OPEN FILE"
+            }
+            panel.addView(Button(this).apply {
+                text = "$action\n$name"
+                isAllCaps = false
+                textSize = 13f
+                setTextColor(0xFFF4F7FC.toInt())
+                background = rounded(0xFF263B59.toInt(), 13f, 0xFF3B587D.toInt())
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener { openGeneratedFile(uri, mime) }
+            }, LinearLayout.LayoutParams(-1, dp(58)).apply {
+                bottomMargin = dp(9)
+            })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("✓  $title")
+            .setView(panel)
+            .setNeutralButton("VIEW LOG") { _, _ ->
+                showCopyableLog("$title Log", logText.ifBlank { "No console output." })
+            }
+            .setPositiveButton("DONE", null)
+            .show()
+    }
+
+    private fun openGeneratedFile(uri: Uri, mime: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Open with"))
+        } catch (error: Exception) {
+            AlertDialog.Builder(this)
+                .setTitle("No compatible app found")
+                .setMessage("Install a media player that supports this file type.\n\n${error.message ?: ""}")
+                .setPositiveButton("OK", null)
+                .show()
+        }
     }
 
     private fun showLiveTerminal(title: String) {
