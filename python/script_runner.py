@@ -144,7 +144,7 @@ def run_script(script_id, input_values_json, workspace, input_bridge=None):
     def ui_input(prompt=""):
         prompts.append(str(prompt))
         if input_bridge is not None:
-            answer = str(input_bridge.readInput(str(prompt)))
+            answer = str(input_bridge.readInput(str(prompt), output.getvalue()))
         else:
             try:
                 answer = next(answers)
