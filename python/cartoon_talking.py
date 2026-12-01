@@ -432,7 +432,8 @@ def build_scene_frame(speaker: str, mouth_open: bool, line_idx: int, subtitle_te
 # -------------------------------------------------------------
 # LIP-SYNC & SCENE VIDEO GENERATION
 # -------------------------------------------------------------
-def analyze_voice_for_lipsync(wav_path, fps=25, speaker=None):
+def analyze_voice_for_lipsync(wav_path, fps=25):
+    """Original responsive amplitude-based lip-sync used in the supplied script."""
     try:
         with wave.open(str(wav_path), "rb") as wf:
             channels = wf.getnchannels()
@@ -483,13 +484,8 @@ def analyze_voice_for_lipsync(wav_path, fps=25, speaker=None):
         p25 = sorted_db[int((n - 1) * 0.25)]
         p70 = sorted_db[int((n - 1) * 0.70)]
 
-        # Keep the original fast response for the male character (the previous
-        # version was already working well). Female voice gets a modestly lower
-        # opening threshold because its synthesized level is often softer.
         silence_threshold = min(max(-48.0, p25 + 4.0), -28.0)
         open_threshold = min(max(silence_threshold + 3.0, p70 - 3.0), -15.0)
-        if speaker == "F":
-            open_threshold = max(-48.0, open_threshold - 3.0)
 
         raw_states = [0 if db < open_threshold else 1 for db in db_values]
         states = raw_states[:]
@@ -497,17 +493,16 @@ def analyze_voice_for_lipsync(wav_path, fps=25, speaker=None):
             if states[i - 1] == states[i + 1] and states[i] != states[i - 1]:
                 states[i] = states[i - 1]
 
-        # Close only the final 0.2 seconds; don't suppress speech at line end.
-        for k in range(max(0, len(states) - 5), len(states)):
+        for k in range(max(0, len(states) - 10), len(states)):
             states[k] = 0
 
         return states
     except Exception:
         return []
 
-def create_scene_video_fast(speech_wav, frame_closed, frame_open, speech_dur, out_video, speaker=None):
-    # FIX 3: Truncating flag '-t' removed and mouth-closed hold frames added so full audio plays smoothly
-    states = analyze_voice_for_lipsync(speech_wav, fps=FPS, speaker=speaker)
+def create_scene_video_fast(speech_wav, frame_closed, frame_open, speech_dur, out_video):
+    # Original responsive mouth-state timing; keep the complete audio track.
+    states = analyze_voice_for_lipsync(speech_wav, fps=FPS)
     if not states:
         return False
 
@@ -627,7 +622,7 @@ def main():
         build_scene_frame(speaker, mouth_open=True, line_idx=i, subtitle_text=sub_text, out_path=f_open)
 
         seg_vid = TEMP_DIR / f"scene_{i}.mp4"
-        ok = create_scene_video_fast(c_audio, f_closed, f_open, speech_dur, seg_vid, speaker=speaker)
+        ok = create_scene_video_fast(c_audio, f_closed, f_open, speech_dur, seg_vid)
 
         f_closed.unlink(missing_ok=True)
         f_open.unlink(missing_ok=True)
