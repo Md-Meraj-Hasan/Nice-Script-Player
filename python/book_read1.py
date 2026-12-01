@@ -16,13 +16,45 @@ import edge_tts
 BASE_DIR = Path(os.environ.get("NICE_SCRIPT_WORKDIR", Path(__file__).resolve().parent)).resolve()
 TEMP_DIR = BASE_DIR / "temp"
 OUTPUT_DIR = BASE_DIR / "outputs"
-ASSETS_DIR = BASE_DIR / "assets"
-BGM_DIR = BASE_DIR / "assets" / "bgm"
-SCENES_DIR = BASE_DIR / "assets" / "scenes"
+
+# Resolve media assets from either the connected Assets root or assets subfolder.
+_REQUIRED_IMAGES = ("male_1.png", "male_2.png", "female_1.png", "female_2.png", "background.png")
+_ASSET_CANDIDATES = [BASE_DIR / "assets", BASE_DIR / "Assets", BASE_DIR]
+def _asset_match_count(folder: Path) -> int:
+    try:
+        names = {p.name.casefold() for p in folder.iterdir() if p.is_file()}
+        return sum(name.casefold() in names for name in _REQUIRED_IMAGES)
+    except OSError:
+        return 0
+
+ASSETS_DIR = max(_ASSET_CANDIDATES, key=_asset_match_count)
+if _asset_match_count(ASSETS_DIR) == 0:
+    ASSETS_DIR = BASE_DIR / "assets"
+
+def asset_path(name: str) -> Path:
+    direct = ASSETS_DIR / name
+    if direct.exists():
+        return direct
+    try:
+        wanted = name.casefold()
+        for item in ASSETS_DIR.iterdir():
+            if item.name.casefold() == wanted:
+                return item
+    except OSError:
+        pass
+    return direct
+
+BGM_DIR = asset_path("bgm")
+SCENES_DIR = asset_path("scenes")
 JSON_FILE = BASE_DIR / "urdu_fixes.json"
 
 for d in [TEMP_DIR, OUTPUT_DIR, ASSETS_DIR, BGM_DIR, SCENES_DIR]:
     d.mkdir(parents=True, exist_ok=True)
+
+print(f"[ASSETS] Image folder: {ASSETS_DIR}")
+_missing_images = [name for name in _REQUIRED_IMAGES if not asset_path(name).is_file()]
+if _missing_images:
+    print("[ASSETS WARNING] Missing image files: " + ", ".join(_missing_images))
 
 WIDTH, HEIGHT = 1080, 1920
 SAMPLE_RATE = 24000
@@ -105,8 +137,8 @@ def wrap_text_by_pixels(text: str, font: ImageFont.FreeTypeFont, max_pixel_width
 
 def get_font(size: int):
     candidates = [
-        str(ASSETS_DIR / "fonts" / "hindi.ttf"),
-        str(ASSETS_DIR / "fonts" / "urdu.ttf"),
+        str(asset_path("fonts") / "hindi.ttf"),
+        str(asset_path("fonts") / "urdu.ttf"),
         "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
         "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -263,11 +295,11 @@ def load_and_scale(image_path: Path, target_height: int = 980) -> Image.Image:
 
 def get_single_speaker_frame(gender: str, mouth_open: bool, target_height: int = 980) -> Image.Image:
     if gender == "M":
-        base = load_and_scale(ASSETS_DIR / "male_1.png", target_height=target_height)
+        base = load_and_scale(asset_path("male_1.png"), target_height=target_height)
         if not mouth_open:
             return base
 
-        open_img = load_and_scale(ASSETS_DIR / "male_2.png", target_height=target_height)
+        open_img = load_and_scale(asset_path("male_2.png"), target_height=target_height)
         
         if base.size != open_img.size:
             open_img = open_img.resize(base.size, Image.Resampling.LANCZOS)
@@ -281,11 +313,11 @@ def get_single_speaker_frame(gender: str, mouth_open: bool, target_height: int =
         result.paste(patch, (lx1, ly1), patch)
         return result
     else:
-        base = load_and_scale(ASSETS_DIR / "female_1.png", target_height=target_height)
+        base = load_and_scale(asset_path("female_1.png"), target_height=target_height)
         if not mouth_open:
             return base
 
-        open_img = load_and_scale(ASSETS_DIR / "female_2.png", target_height=target_height)
+        open_img = load_and_scale(asset_path("female_2.png"), target_height=target_height)
         
         if base.size != open_img.size:
             open_img = open_img.resize(base.size, Image.Resampling.LANCZOS)
@@ -299,7 +331,7 @@ def get_single_speaker_frame(gender: str, mouth_open: bool, target_height: int =
         return result
 
 def build_scene_frame(gender: str, mouth_open: bool, line_idx: int, subtitle_text: str, out_path: Path):
-    bg_file = ASSETS_DIR / "background.png"
+    bg_file = asset_path("background.png")
     if bg_file.exists():
         bg = Image.open(bg_file).convert("RGBA")
         if bg.size != (WIDTH, HEIGHT):
@@ -556,7 +588,8 @@ def main():
         if idx < len(subtitle_lines) and subtitle_lines[idx].strip():
             final_subtitles.append(subtitle_lines[idx].strip())
         else:
-            final_subtitles.append(s_text.strip())
+            # No subtitle supplied for this line: do not draw a fallback speech-text box.
+            final_subtitles.append("")
 
     default_out = f"{Path(f_speech).stem}_single.mp4"
     out_name = input(f"Output Video     ({default_out}): ").strip() or default_out
