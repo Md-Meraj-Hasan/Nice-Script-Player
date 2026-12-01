@@ -483,17 +483,33 @@ def analyze_voice_for_lipsync(wav_path, fps=25):
         p25 = sorted_db[int((n - 1) * 0.25)]
         p70 = sorted_db[int((n - 1) * 0.70)]
 
-        silence_threshold = min(max(-48.0, p25 + 4.0), -28.0)
-        open_threshold = min(max(silence_threshold + 3.0, p70 - 3.0), -15.0)
+        # Apply an absolute silence floor so pauses in softer voices close the mouth.
+        silence_threshold = min(max(-46.0, p25 + 5.0), -32.0)
+        open_threshold = min(max(silence_threshold + 5.0, p70 - 5.0), -19.0)
+        close_threshold = min(silence_threshold + 1.5, -30.0)
 
-        raw_states = [0 if db < open_threshold else 1 for db in db_values]
+        states = []
+        is_open = False
+        open_count = 0
+        close_count = 0
+        for db in db_values:
+            if db >= open_threshold:
+                open_count += 1
+                close_count = 0
+                if open_count >= 2:
+                    is_open = True
+            elif db <= close_threshold:
+                close_count += 1
+                open_count = 0
+                if close_count >= 2:
+                    is_open = False
+            else:
+                open_count = 0
+                close_count = 0
+            states.append(1 if is_open else 0)
 
-        states = raw_states[:]
-        for i in range(1, len(states) - 1):
-            if states[i - 1] == states[i + 1] and states[i] != states[i - 1]:
-                states[i] = states[i - 1]
-
-        for k in range(max(0, len(states) - 10), len(states)):
+        # Ensure the mouth is closed at the end of every spoken line.
+        for k in range(max(0, len(states) - 12), len(states)):
             states[k] = 0
 
         return states
