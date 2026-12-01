@@ -584,7 +584,8 @@ def main():
         if idx < len(subtitle_lines) and subtitle_lines[idx].strip():
             final_subtitles.append(subtitle_lines[idx].strip())
         else:
-            final_subtitles.append(s_text.strip())
+            # No subtitle supplied for this line: do not draw a fallback speech-text box.
+            final_subtitles.append("")
 
     default_out = f"{Path(f_speech).stem}.mp4"
     out_name = input(f"Output Video     ({default_out}): ").strip() or default_out
