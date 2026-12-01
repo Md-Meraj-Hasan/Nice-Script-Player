@@ -60,6 +60,9 @@ WIDTH, HEIGHT = 1080, 1920
 SAMPLE_RATE = 24000
 FPS = 25
 
+# Keep a short cooldown between Edge-TTS requests in one Shorts job.
+TTS_REQUEST_COUNT = 0
+
 VOICE_PROFILES = {
     "urdu": {
         "asad": {"ur": "ur-PK-AsadNeural", "ar": "ar-SA-HamedNeural", "ur_rate": "-12%", "ar_rate": "-20%", "pitch": "+0Hz", "vol": "+100%"},
@@ -237,6 +240,11 @@ def get_scene_image_for_line(line_idx: int) -> Path:
 # -------------------------------------------------------------
 async def synthesize_segment(text: str, voice_code: str, rate: str, pitch: str, volume: str, out_path: str) -> bool:
     """One clean request per bounded chunk; let the caller's event loop stay alive."""
+    global TTS_REQUEST_COUNT
+    if TTS_REQUEST_COUNT:
+        print("[TTS COOLDOWN] 1.0s between Edge requests")
+        await asyncio.sleep(1.0)
+    TTS_REQUEST_COUNT += 1
     padded_text = text.strip()
     padded_text = re.sub(r'([।\\.!؟])', r'\\1 ... ', padded_text)
     padded_text = re.sub(r'([,،])', r'\\1 .. ', padded_text)
