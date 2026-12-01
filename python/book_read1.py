@@ -96,6 +96,40 @@ def clean_urdu_pronunciation(raw_text: str) -> str:
     cleaned = re.sub(r'[ \t]+', ' ', cleaned).strip()
     return cleaned
 
+def split_into_safe_tts_chunks(text: str, max_chars: int = 1200):
+    """Keep each Edge-TTS WebSocket request safely below long-text limits."""
+    text = text.strip()
+    if not text:
+        return []
+    chunks = []
+    current = ""
+    # Prefer sentence boundaries, then word boundaries for oversized sentences.
+    pieces = re.split(r'(?<=[۔؟!。.!?])\s+|\n+', text)
+    for piece in pieces:
+        piece = piece.strip()
+        if not piece:
+            continue
+        if len(piece) > max_chars:
+            words = piece.split()
+            for word in words:
+                candidate = (current + " " + word).strip()
+                if len(candidate) > max_chars and current:
+                    chunks.append(current)
+                    current = word
+                else:
+                    current = candidate
+        else:
+            candidate = (current + " " + piece).strip()
+            if len(candidate) > max_chars and current:
+                chunks.append(current)
+                current = piece
+            else:
+                current = candidate
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 def split_into_bracket_segments(text: str):
     parts = re.split(r'(\{.*?\})', text, flags=re.DOTALL)
     segments = []
@@ -104,11 +138,12 @@ def split_into_bracket_segments(text: str):
         if not cleaned:
             continue
         if cleaned.startswith("{") and cleaned.endswith("}"):
-            arabic_content = cleaned[1:-1].strip()
-            if arabic_content:
-                segments.append((arabic_content, "ar"))
+            body, lang = cleaned[1:-1].strip(), "ar"
         else:
-            segments.append((cleaned, "ur"))
+            body, lang = cleaned, "ur"
+        for chunk in split_into_safe_tts_chunks(body, max_chars=1200):
+            if chunk:
+                segments.append((chunk, lang))
     return segments
 
 def wrap_text_by_pixels(text: str, font: ImageFont.FreeTypeFont, max_pixel_width: int) -> list:
@@ -201,42 +236,24 @@ def get_scene_image_for_line(line_idx: int) -> Path:
 # AUDIO SYNTHESIS & MASTERING (PAUSES FOR BOTH M/F)
 # -------------------------------------------------------------
 async def synthesize_segment(text: str, voice_code: str, rate: str, pitch: str, volume: str, out_path: str) -> bool:
-    """Synthesize sequentially with a fresh Edge-TTS connection and long backoff.
-
-    Edge-TTS can close its WebSocket before audio starts (1006) during transient
-    service throttling/network instability. Do not abort a multi-line render
-    after only three rapid retries.
-    """
-    last_error = "TTS returned no usable audio"
-    retry_delays = (2, 4, 8, 12, 18)
-    for attempt in range(len(retry_delays) + 1):
-        try:
-            padded_text = text.strip()
-            padded_text = re.sub(r'([।\\.!؟])', r'\\1 ... ', padded_text)
-            padded_text = re.sub(r'([,،])', r'\\1 .. ', padded_text)
-            Path(out_path).unlink(missing_ok=True)
-
-            # Create a new Communicate instance on every attempt so a failed
-            # WebSocket/session is never reused.
-            comm = edge_tts.Communicate(padded_text, voice_code, rate=rate, pitch=pitch, volume=volume)
-            await comm.save(out_path)
-            if Path(out_path).exists() and Path(out_path).stat().st_size > 300:
-                print(f"[TTS OK] voice={voice_code} attempt={attempt + 1}")
-                return True
-            size = Path(out_path).stat().st_size if Path(out_path).exists() else 0
-            last_error = f"empty/short audio ({size} bytes)"
-        except Exception as exc:
-            last_error = f"{type(exc).__name__}: {exc}"
-        finally:
-            if not (Path(out_path).exists() and Path(out_path).stat().st_size > 300):
-                Path(out_path).unlink(missing_ok=True)
-
-        if attempt < len(retry_delays):
-            wait_s = retry_delays[attempt]
-            print(f"[TTS RETRY {attempt + 1}/{len(retry_delays)}] voice={voice_code} | {last_error} | reconnect in {wait_s}s")
-            await asyncio.sleep(wait_s)
-
-    print(f"[TTS FAILED] voice={voice_code} | {last_error}")
+    """One clean request per bounded chunk; let the caller's event loop stay alive."""
+    padded_text = text.strip()
+    padded_text = re.sub(r'([।\\.!؟])', r'\\1 ... ', padded_text)
+    padded_text = re.sub(r'([,،])', r'\\1 .. ', padded_text)
+    target = Path(out_path)
+    target.unlink(missing_ok=True)
+    try:
+        print(f"[TTS REQUEST] voice={voice_code} chars={len(padded_text)}")
+        comm = edge_tts.Communicate(padded_text, voice_code, rate=rate, pitch=pitch, volume=volume)
+        await comm.save(str(target))
+        if target.exists() and target.stat().st_size > 300:
+            print(f"[TTS OK] voice={voice_code} bytes={target.stat().st_size}")
+            return True
+        size = target.stat().st_size if target.exists() else 0
+        print(f"[TTS ERROR] Empty audio response ({size} bytes), voice={voice_code}")
+    except Exception as exc:
+        print(f"[TTS ERROR] voice={voice_code} chars={len(padded_text)} | {type(exc).__name__}: {exc}")
+    target.unlink(missing_ok=True)
     return False
 
 async def generate_dialogue_audio(text: str, voice_cfg: dict, out_final_wav: Path) -> bool:
@@ -616,51 +633,54 @@ def main():
     out_final = OUTPUT_DIR / (Path(out_name).stem + ".mp4")
 
     print(f"\n[1/2] Processing {len(speech_lines)} Lines (Narrator: {'Male' if speaker_gender == 'M' else 'Female'})...")
-    scene_videos = []
 
-    for i, (s_line, sub_text) in enumerate(zip(speech_lines, final_subtitles), 1):
-        c_audio = TEMP_DIR / f"speech_{i:03d}.wav"
+    async def process_all_lines():
+        scene_videos = []
+        for i, (s_line, sub_text) in enumerate(zip(speech_lines, final_subtitles), 1):
+            c_audio = TEMP_DIR / f"speech_{i:03d}.wav"
+            ok = await generate_dialogue_audio(s_line, v_cfg, c_audio)
+            if not ok:
+                print(f"[x] Voice synthesis failed at line {i}")
+                return None
 
-        ok = asyncio.run(generate_dialogue_audio(s_line, v_cfg, c_audio))
-        if not ok:
-            print(f"[x] Voice synthesis failed at line {i}")
-            return
+            speech_dur = get_audio_duration(c_audio)
+            if speech_dur <= 0:
+                print(f"[x] Invalid audio duration at line {i}")
+                return None
 
-        speech_dur = get_audio_duration(c_audio)
-        if speech_dur <= 0:
-            print(f"[x] Invalid audio duration at line {i}")
-            return
+            f_closed = TEMP_DIR / f"frame_{i}_0.png"
+            f_open = TEMP_DIR / f"frame_{i}_1.png"
+            build_scene_frame(speaker_gender, mouth_open=False, line_idx=i, subtitle_text=sub_text, out_path=f_closed)
+            build_scene_frame(speaker_gender, mouth_open=True, line_idx=i, subtitle_text=sub_text, out_path=f_open)
 
-        f_closed = TEMP_DIR / f"frame_{i}_0.png"
-        f_open = TEMP_DIR / f"frame_{i}_1.png"
+            seg_vid = TEMP_DIR / f"scene_{i}.mp4"
+            ok = create_scene_video_fast(c_audio, f_closed, f_open, speech_dur, seg_vid, gender=speaker_gender)
+            f_closed.unlink(missing_ok=True)
+            f_open.unlink(missing_ok=True)
+            c_audio.unlink(missing_ok=True)
 
-        build_scene_frame(speaker_gender, mouth_open=False, line_idx=i, subtitle_text=sub_text, out_path=f_closed)
-        build_scene_frame(speaker_gender, mouth_open=True, line_idx=i, subtitle_text=sub_text, out_path=f_open)
+            if not ok:
+                print(f"[x] Scene creation failed at line {i}")
+                return None
 
-        seg_vid = TEMP_DIR / f"scene_{i}.mp4"
-        ok = create_scene_video_fast(c_audio, f_closed, f_open, speech_dur, seg_vid, gender=speaker_gender)
+            scene_videos.append(seg_vid)
+            matched_img = get_scene_image_for_line(i)
+            sub_clean = (sub_text or "").strip().lower()
+            if matched_img:
+                vis_type = f"Scene Img ({matched_img.name})"
+            elif sub_clean in ["none", "blank", "-", "nil", "empty", "no"] or not sub_clean:
+                vis_type = "Blank (Clean)"
+            else:
+                vis_type = "Subtitle (Text)"
+            print(f"  [{i:02d}/{len(speech_lines):02d}] {'Male' if speaker_gender == 'M' else 'Female':<6} | {vis_type:<22} -> Dur: {speech_dur:.2f}s | Done")
+        return scene_videos
 
-        f_closed.unlink(missing_ok=True)
-        f_open.unlink(missing_ok=True)
-        c_audio.unlink(missing_ok=True)
-
-        if not ok:
-            print(f"[x] Scene creation failed at line {i}")
-            return
-
-        scene_videos.append(seg_vid)
-        
-        matched_img = get_scene_image_for_line(i)
-        sub_clean = (sub_text or "").strip().lower()
-        
-        if matched_img:
-            vis_type = f"Scene Img ({matched_img.name})"
-        elif sub_clean in ["none", "blank", "-", "nil", "empty", "no"] or not sub_clean:
-            vis_type = "Blank (Clean)"
-        else:
-            vis_type = "Subtitle (Text)"
-
-        print(f"  [{i:02d}/{len(speech_lines):02d}] {'Male' if speaker_gender == 'M' else 'Female':<6} | {vis_type:<22} -> Dur: {speech_dur:.2f}s | Done")
+    # IMPORTANT: keep one asyncio event loop alive for the whole 13-line job.
+    # The old code called asyncio.run() once per line, repeatedly tearing down
+    # the loop/session lifecycle used by aiohttp/websockets.
+    scene_videos = asyncio.run(process_all_lines())
+    if not scene_videos or len(scene_videos) != len(speech_lines):
+        return
 
     print("\n[2/2] Stitching All Synchronized Scenes...")
     video_concat_txt = TEMP_DIR / "video_list.txt"
