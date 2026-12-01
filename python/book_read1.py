@@ -201,26 +201,40 @@ def get_scene_image_for_line(line_idx: int) -> Path:
 # AUDIO SYNTHESIS & MASTERING (PAUSES FOR BOTH M/F)
 # -------------------------------------------------------------
 async def synthesize_segment(text: str, voice_code: str, rate: str, pitch: str, volume: str, out_path: str) -> bool:
+    """Synthesize sequentially with a fresh Edge-TTS connection and long backoff.
+
+    Edge-TTS can close its WebSocket before audio starts (1006) during transient
+    service throttling/network instability. Do not abort a multi-line render
+    after only three rapid retries.
+    """
     last_error = "TTS returned no usable audio"
-    for attempt in range(3):
+    retry_delays = (2, 4, 8, 12, 18)
+    for attempt in range(len(retry_delays) + 1):
         try:
             padded_text = text.strip()
             padded_text = re.sub(r'([।\\.!؟])', r'\\1 ... ', padded_text)
             padded_text = re.sub(r'([,،])', r'\\1 .. ', padded_text)
             Path(out_path).unlink(missing_ok=True)
 
+            # Create a new Communicate instance on every attempt so a failed
+            # WebSocket/session is never reused.
             comm = edge_tts.Communicate(padded_text, voice_code, rate=rate, pitch=pitch, volume=volume)
             await comm.save(out_path)
             if Path(out_path).exists() and Path(out_path).stat().st_size > 300:
+                print(f"[TTS OK] voice={voice_code} attempt={attempt + 1}")
                 return True
-            last_error = f"empty/short audio ({Path(out_path).stat().st_size if Path(out_path).exists() else 0} bytes)"
+            size = Path(out_path).stat().st_size if Path(out_path).exists() else 0
+            last_error = f"empty/short audio ({size} bytes)"
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {exc}"
-            Path(out_path).unlink(missing_ok=True)
+        finally:
+            if not (Path(out_path).exists() and Path(out_path).stat().st_size > 300):
+                Path(out_path).unlink(missing_ok=True)
 
-        print(f"[TTS RETRY {attempt + 1}/3] voice={voice_code} | {last_error}")
-        if attempt < 2:
-            await asyncio.sleep(1.0 * (attempt + 1))
+        if attempt < len(retry_delays):
+            wait_s = retry_delays[attempt]
+            print(f"[TTS RETRY {attempt + 1}/{len(retry_delays)}] voice={voice_code} | {last_error} | reconnect in {wait_s}s")
+            await asyncio.sleep(wait_s)
 
     print(f"[TTS FAILED] voice={voice_code} | {last_error}")
     return False
