@@ -201,22 +201,28 @@ def get_scene_image_for_line(line_idx: int) -> Path:
 # AUDIO SYNTHESIS & MASTERING (PAUSES FOR BOTH M/F)
 # -------------------------------------------------------------
 async def synthesize_segment(text: str, voice_code: str, rate: str, pitch: str, volume: str, out_path: str) -> bool:
+    last_error = "TTS returned no usable audio"
     for attempt in range(3):
         try:
-            # Both Male/Female boundary pause insertion
             padded_text = text.strip()
-            padded_text = re.sub(r'([।\.!؟])', r'\1 ... ', padded_text)
-            padded_text = re.sub(r'([,،])', r'\1 .. ', padded_text)
+            padded_text = re.sub(r'([।\\.!؟])', r'\\1 ... ', padded_text)
+            padded_text = re.sub(r'([,،])', r'\\1 .. ', padded_text)
+            Path(out_path).unlink(missing_ok=True)
 
             comm = edge_tts.Communicate(padded_text, voice_code, rate=rate, pitch=pitch, volume=volume)
             await comm.save(out_path)
             if Path(out_path).exists() and Path(out_path).stat().st_size > 300:
                 return True
-        except Exception:
-            if Path(out_path).exists():
-                try: Path(out_path).unlink()
-                except OSError: pass
-            await asyncio.sleep(0.5)
+            last_error = f"empty/short audio ({Path(out_path).stat().st_size if Path(out_path).exists() else 0} bytes)"
+        except Exception as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+            Path(out_path).unlink(missing_ok=True)
+
+        print(f"[TTS RETRY {attempt + 1}/3] voice={voice_code} | {last_error}")
+        if attempt < 2:
+            await asyncio.sleep(1.0 * (attempt + 1))
+
+    print(f"[TTS FAILED] voice={voice_code} | {last_error}")
     return False
 
 async def generate_dialogue_audio(text: str, voice_cfg: dict, out_final_wav: Path) -> bool:
@@ -238,6 +244,7 @@ async def generate_dialogue_audio(text: str, voice_cfg: dict, out_final_wav: Pat
         if not f_text.strip():
             continue
 
+        print(f"[TTS] segment={idx + 1}/{len(segments)} lang={lang} voice={target_voice}")
         ok = await synthesize_segment(f_text, target_voice, target_rate, voice_cfg["pitch"], voice_cfg["vol"], str(chunk_mp3))
         if ok:
             # Keep Edge-TTS MP3 chunks compressed; decode only once during final concat.
