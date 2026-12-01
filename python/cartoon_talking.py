@@ -16,13 +16,54 @@ import edge_tts
 BASE_DIR = Path(os.environ.get("NICE_SCRIPT_WORKDIR", Path(__file__).resolve().parent)).resolve()
 TEMP_DIR = BASE_DIR / "temp"
 OUTPUT_DIR = BASE_DIR / "outputs"
-ASSETS_DIR = BASE_DIR / "assets"
-BGM_DIR = BASE_DIR / "assets" / "bgm"
-SCENES_DIR = BASE_DIR / "assets" / "scenes"
+
+# Android copies the connected phone Assets folder into BASE_DIR. Depending
+# on the user's folder layout, images may be directly in BASE_DIR, in
+# BASE_DIR/assets, or in BASE_DIR/Assets. Pick the directory containing the
+# actual character artwork instead of silently rendering blank characters.
+_REQUIRED_CHARACTER_IMAGES = (
+    "m_speaking_1.png", "m_speaking_2.png", "m_listening.png",
+    "f_speaking_1.png", "f_speaking_2.png", "f_listening.png",
+    "background.png",
+)
+_ASSET_CANDIDATES = [BASE_DIR / "assets", BASE_DIR / "Assets", BASE_DIR]
+def _image_match_count(folder: Path) -> int:
+    try:
+        names = {p.name.casefold() for p in folder.iterdir() if p.is_file()}
+        return sum(name.casefold() in names for name in _REQUIRED_CHARACTER_IMAGES)
+    except OSError:
+        return 0
+
+ASSETS_DIR = max(_ASSET_CANDIDATES, key=_image_match_count)
+if _image_match_count(ASSETS_DIR) == 0:
+    ASSETS_DIR = BASE_DIR / "assets"
+
+def asset_path(name: str) -> Path:
+    direct = ASSETS_DIR / name
+    if direct.is_file():
+        return direct
+    try:
+        wanted = name.casefold()
+        for item in ASSETS_DIR.iterdir():
+            if item.is_file() and item.name.casefold() == wanted:
+                return item
+    except OSError:
+        pass
+    return direct
+
+BGM_DIR = asset_path("bgm")
+SCENES_DIR = asset_path("scenes")
 JSON_FILE = BASE_DIR / "urdu_fixes.json"
 
 for d in [TEMP_DIR, OUTPUT_DIR, ASSETS_DIR, BGM_DIR, SCENES_DIR]:
     d.mkdir(parents=True, exist_ok=True)
+
+print(f"[ASSETS] Image folder: {ASSETS_DIR}")
+_missing_character_images = [name for name in _REQUIRED_CHARACTER_IMAGES if not asset_path(name).is_file()]
+if _missing_character_images:
+    print("[ASSETS WARNING] Missing image files: " + ", ".join(_missing_character_images))
+else:
+    print("[ASSETS] All 7 character/background images found.")
 
 WIDTH, HEIGHT = 1080, 1920
 SAMPLE_RATE = 24000
@@ -267,11 +308,11 @@ def load_and_scale(image_path: Path, target_height: int = 860, flip: bool = Fals
 
 def get_strict_speaker_frame(speaker: str, mouth_open: bool, target_height: int = 860) -> Image.Image:
     if speaker == "M":
-        base = load_and_scale(ASSETS_DIR / "m_speaking_1.png", target_height=target_height, flip=False)
+        base = load_and_scale(asset_path("m_speaking_1.png"), target_height=target_height, flip=False)
         if mouth_open:
             return base
 
-        closed_img = load_and_scale(ASSETS_DIR / "m_speaking_2.png", target_height=target_height, flip=False)
+        closed_img = load_and_scale(asset_path("m_speaking_2.png"), target_height=target_height, flip=False)
         w, h = base.size
         lx1, ly1, lx2, ly2 = int(w * 0.44), int(h * 0.208), int(w * 0.54), int(h * 0.252)
         patch = closed_img.crop((lx1, ly1, lx2, ly2))
@@ -280,11 +321,11 @@ def get_strict_speaker_frame(speaker: str, mouth_open: bool, target_height: int 
         result.paste(patch, (lx1, ly1), patch)
         return result
     else:
-        base = load_and_scale(ASSETS_DIR / "f_speaking_1.png", target_height=target_height, flip=False)
+        base = load_and_scale(asset_path("f_speaking_1.png"), target_height=target_height, flip=False)
         if mouth_open:
             return base
 
-        closed_img = load_and_scale(ASSETS_DIR / "f_speaking_2.png", target_height=target_height, flip=False)
+        closed_img = load_and_scale(asset_path("f_speaking_2.png"), target_height=target_height, flip=False)
         w, h = base.size
         lx1, ly1, lx2, ly2 = int(w * 0.48), int(h * 0.178), int(w * 0.60), int(h * 0.222)
         patch = closed_img.crop((lx1, ly1, lx2, ly2))
@@ -294,7 +335,7 @@ def get_strict_speaker_frame(speaker: str, mouth_open: bool, target_height: int 
         return result
 
 def build_scene_frame(speaker: str, mouth_open: bool, line_idx: int, subtitle_text: str, out_path: Path):
-    bg_file = ASSETS_DIR / "background.png"
+    bg_file = asset_path("background.png")
     if bg_file.exists():
         bg = Image.open(bg_file).convert("RGBA")
         if bg.size != (WIDTH, HEIGHT):
@@ -307,9 +348,9 @@ def build_scene_frame(speaker: str, mouth_open: bool, line_idx: int, subtitle_te
 
     if speaker == "M":
         m_img = get_strict_speaker_frame(speaker="M", mouth_open=mouth_open, target_height=char_height)
-        f_img = load_and_scale(ASSETS_DIR / "f_listening.png", target_height=char_height, flip=False)
+        f_img = load_and_scale(asset_path("f_listening.png"), target_height=char_height, flip=False)
     else:
-        m_img = load_and_scale(ASSETS_DIR / "m_listening.png", target_height=char_height, flip=False)
+        m_img = load_and_scale(asset_path("m_listening.png"), target_height=char_height, flip=False)
         f_img = get_strict_speaker_frame(speaker="F", mouth_open=mouth_open, target_height=char_height)
 
     m_pos_x = 25
