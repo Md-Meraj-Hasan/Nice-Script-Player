@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 import wave
 import math
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import edge_tts
 
 # -------------------------------------------------------------
