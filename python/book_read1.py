@@ -391,11 +391,26 @@ def get_single_speaker_frame(gender: str, mouth_open: bool, target_height: int =
             open_img = open_img.resize(base.size, Image.Resampling.LANCZOS)
 
         w, h = base.size
-        lx1, ly1, lx2, ly2 = int(w * 0.45), int(h * 0.16), int(w * 0.55), int(h * 0.22)
+        # Keep the animated patch tightly around the lips. The previous
+        # rectangle extended down into the book area, making the book appear
+        # to move whenever the mouth switched between closed/open frames.
+        lx1, ly1 = int(w * 0.455), int(h * 0.153)
+        lx2, ly2 = int(w * 0.548), int(h * 0.190)
         patch = open_img.crop((lx1, ly1, lx2, ly2))
 
+        # Elliptical mask confines the replacement to the mouth itself;
+        # everything outside this small oval (book, hands, hijab) stays
+        # pixel-identical to the closed-mouth base image.
+        mask = Image.new("L", patch.size, 0)
+        mask_draw = ImageDraw.Draw(mask)
+        mask_draw.ellipse(
+            (1, 1, max(1, patch.width - 2), max(1, patch.height - 2)),
+            fill=255
+        )
+        mask = mask.filter(ImageFilter.GaussianBlur(radius=1.2))
+
         result = base.copy()
-        result.paste(patch, (lx1, ly1), patch)
+        result.paste(patch, (lx1, ly1), mask)
         return result
 
 def build_scene_frame(gender: str, mouth_open: bool, line_idx: int, subtitle_text: str, out_path: Path):
