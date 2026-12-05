@@ -81,8 +81,21 @@ Thank you.
 
 Subtitle optional hai; file path blank/skip karne par koi subtitle nahi dikhega. Text video ke neeche caption box mein render hota hai.
 
+SCENE IMAGE FILE NAME KAISE RAKHEIN
+• Optional scene pictures ko connected Assets/scenes/ folder ke andar rakhein.
+• Image ka naam us speech line ke number par rakhein: pehli line = 1, doosri = 2, teesri = 3.
+• Supported examples: 1.png, 2.jpg, 03.webp, scene_4.png, img05.jpeg.
+• Supported extensions: .png, .jpg, .jpeg, .webp.
+• Code pehle number format (1, 01, 001), phir scene_number aur img_number format check karta hai. Har format mein PNG, JPG, JPEG, WEBP isi order mein check hote hain.
+• Example: line 1 ke liye 1.png; line 2 ke liye 2.png; line 3 ke liye 3.jpg.
+• Ek line ke liye multiple image formats mat rakhein; pehli matching file hi use hogi.
+
+DEFAULT IMAGE KYA HOGA?
+• Agar Assets/scenes mein us line number ki matching image nahi mile, to app default background.png aur selected Male/Female character images se scene banata hai.
+• Scene image optional hai; har line ke liye image dena zaroori nahi. Matching image milne par woh scene mein use hoti hai.
+
 SETTINGS
-Language Hindi/Urdu aur Narrator Male/Female select karein. Scene images optional hain; Assets/scenes folder mein line number ke naam se images rakh sakte hain. Output MP4 milega.
+Language Hindi/Urdu aur Narrator Male/Female select karein. Output MP4 milega.
 
 YAAD RAHE
 Arabic ke liye {Arabic text} likhein. Braces ke bahar ka text Urdu voice mein padha jayega.""",
@@ -148,8 +161,21 @@ Matching Subtitle TXT:
 
 Subtitle optional hai. File skip karne par captions nahi dikhenge. Caption text video ke scene par display hota hai.
 
+SCENE IMAGE FILE NAME KAISE RAKHEIN
+• Optional scene pictures connected Assets/scenes/ folder mein rakhein.
+• File name dialogue line number ke mutabiq ho: pehla dialogue = 1, doosra = 2, teesra = 3.
+• Supported names: 1.png, 2.jpg, 03.webp, scene_4.png, img05.jpeg.
+• Supported extensions: .png, .jpg, .jpeg, .webp.
+• Search priority: 1 / 01 / 001, phir scene_1 / scene_01, phir img1 / img01 / img001; har name ke liye PNG, JPG, JPEG, WEBP check hote hain.
+• Example: dialogue line 1 ke liye 1.png; line 2 ke liye 2.png; line 3 ke liye 3.jpg.
+• Same line number ki multiple images rakhne se code ki pehli matching file use hogi.
+
+DEFAULT IMAGE KYA HOGA?
+• Agar matching scene image nahi mile, default background.png aur Male/Female character PNGs use honge. Scene image optional hai.
+• Character/background files Assets ke root mein rakhein; scene-specific pictures Assets/scenes/ mein.
+
 SETTINGS & ASSETS
-Hindi/Urdu language aur starting speaker select karein. Character PNGs aur background.png Assets mein rakhein. Optional scene pictures Assets/scenes mein line number ke mutabiq rakhein. Optional music: Assets/bgm/my_music.mp3.
+Hindi/Urdu language aur starting speaker select karein. Optional music: Assets/bgm/my_music.mp3.
 OUTPUT: MP4 video.""",
         """KYA BANATA HAI
 Auto Detect Script MP3 har non-empty line ki language khud pehchaan kar us line ka audio banata hai. TXT aur text-based PDF dono input ho sakte hain.
@@ -269,12 +295,23 @@ Subtitle file:
 -
 धन्यवाद।
 
-3) ARABIC + URDU KA COMMON FORMULA
+3) SCENE IMAGE FILE NAMES – BOOK READER AUR CARTOON TALKING
+Scene images optional hoti hain. Inhe connected Assets/scenes/ folder ke andar rakhein. Har image ka filename us speech/dialogue line ke number se match hona chahiye:
+• Line 1: 1.png
+• Line 2: 2.png
+• Line 3: 3.jpg
+Supported extensions: .png, .jpg, .jpeg, .webp.
+Code filename formats is order mein check karta hai: number (1), 2-digit (01), 3-digit (001), scene_number (scene_1, scene_01), phir img_number (img1, img01, img001). Har filename format ke liye extension priority PNG, JPG, JPEG, WEBP hai. Pehli matching image use hogi.
+• Example: Assets/scenes/1.png, Assets/scenes/2.jpg, Assets/scenes/scene_03.webp.
+• Ek hi line ke liye ek hi image rakhein taaki confusion na ho.
+DEFAULT IMAGE: Agar kisi line ki matching scene image nahi milti, to default background.png aur selected Male/Female character PNGs se scene banta hai. Isliye har line ke liye alag scene image dena zaroori nahi. Character/background images Assets ke root mein rahengi; scene images sirf Assets/scenes/ mein.
+
+4) ARABIC + URDU KA COMMON FORMULA
 Book Reader, Cartoon Talking, Pro Urdu aur Male Female MP3 ke Python code mein {Arabic text} ko Arabic segment maana jata hai. Braces ke bahar ka text Urdu segment hota hai (Hindi-selected profile mein uska Hindi voice counterpart). Example:
 Aaj hum dua padhenge {رَبِّ زِدْنِي عِلْمًا} aur phir uska matlab samjhenge.
 Braces ko exactly { aur } rakhein. Auto Detect tool mein braces ki zaroorat nahi; woh har line ki language detect karta hai.
 
-4) KAUN SA TOOL KAB USE KAREIN?
+5) KAUN SA TOOL KAB USE KAREIN?
 • Book Reader: ek selected narrator poori story ki har non-empty line padhta hai aur talking-character MP4 banata hai.
 • Offline Script MP3: Piper Aegis Female offline model se ek female narration MP3; 6 voice-style presets.
 • Cartoon Talking: har non-empty dialogue line par Male/Female alternate; character animation ke saath MP4.
@@ -283,13 +320,13 @@ Braces ko exactly { aur } rakhein. Auto Detect tool mein braces ki zaroorat nahi
 • Pro Urdu MP3: ek selected Male/Female profile; {Arabic} ke andar Arabic voice, bahar Urdu voice.
 • Male Female MP3: har non-empty line par Male/Female alternate; TXT/PDF; {Arabic} se usi speaker profile ki Arabic voice.
 
-5) LINE COUNT KA RULE
+6) LINE COUNT KA RULE
 Blank lines ignore hoti hain. Alternation wale tools (Cartoon Talking aur Male Female MP3) mein sirf non-empty lines count hoti hain. Speaker labels jaise MALE: ya FEMALE: likhne ki zaroorat nahi; app line order aur Start Voice setting se speaker decide karta hai.
 
-6) ONLINE / OFFLINE
+7) ONLINE / OFFLINE
 Online tools ko internet connection chahiye. Offline Piper tools ke liye required .onnx voice model aur matching .json config Assets/voices mein pehle se honi chahiye. Sirf Offline select karne se model download nahi hota.
 
-7) OUTPUT
+8) OUTPUT
 Generated MP3/MP4 files app ke Outputs folder mein banti hain aur app unhe save/open karne ka option dikhata hai.
 
 NOTE
