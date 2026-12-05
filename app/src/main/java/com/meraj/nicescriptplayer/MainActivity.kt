@@ -62,8 +62,24 @@ Assalamualaikum dosto, aaj hum ek nayi kahani sunenge.
 {بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ}
 Aaj hum apni kahani shuru karte hain.
 
-SUBTITLE FILE
-Subtitle TXT optional hai. Speech TXT ki Line 1 ke saamne Subtitle TXT ki Line 1, Line 2 ke saamne Line 2. Subtitle blank chhodne par us line ka text box nahi banega.
+SUBTITLE TXT KAISE BANAYEIN
+• Subtitle ke liye alag plain TXT file banayein; speech/dialogue TXT ke andar subtitle mix na karein.
+• Subtitle file ki pehli non-empty line, speech file ki pehli non-empty line ke saath; doosri line doosri speech line ke saath match hoti hai.
+• Har speech line ke liye subtitle ki ek line likhein. Subtitle ko chhota, readable aur usi dialogue ka translation/caption rakhein.
+• Kisi particular line par subtitle nahi chahiye to us position par "-" ya "blank" likhein. Ye placeholder line count mein rahega aur screen par text box nahi dikhayega.
+• IMPORTANT: Subtitle file mein sirf khaali/empty line mat chhodein; Python reader empty lines hata deta hai, isse agle subtitles galat dialogue se match ho sakte hain. "-" use karein.
+• Subtitle file chhoti ho to baaki unmatched speech lines par subtitle nahi aayega. Extra subtitle lines ka use nahi hoga.
+Example (Speech TXT: 3 lines)
+Assalamualaikum dosto.
+Aaj hum ek kahani sunenge.
+Shukriya.
+
+Matching Subtitle TXT:
+नमस्कार दोस्तों।
+-
+Thank you.
+
+Subtitle optional hai; file path blank/skip karne par koi subtitle nahi dikhega. Text video ke neeche caption box mein render hota hai.
 
 SETTINGS
 Language Hindi/Urdu aur Narrator Male/Female select karein. Scene images optional hain; Assets/scenes folder mein line number ke naam se images rakh sakte hain. Output MP4 milega.
@@ -112,8 +128,25 @@ Har dialogue line ke andar Arabic ko { } mein likhein. Braces ke andar Arabic vo
 Example:
 Aaj ka hamara topic hai {الصَّبْرُ جَمِيلٌ} aur iska matlab hai sabr khoobsurat hai.
 
-SUBTITLE TXT
-Optional hai. Subtitle ki Line 1, dialogue Line 1 ke saath match hoti hai. Dono files ki line order same rakhein.
+SUBTITLE TXT KAISE BANAYEIN
+• Dialogue TXT se alag ek Subtitle TXT file banayein.
+• Subtitle ki pehli non-empty line, Dialogue ki pehli non-empty line se match hoti hai; doosri se doosri, isi tarah.
+• Har dialogue ke liye ek subtitle line rakhein. Male/Female speaker labels subtitle file mein likhne ki zaroorat nahi.
+• Kisi dialogue par caption hide karna ho to us line ki jagah "-" ya "blank" likhein. Ye placeholder count hoga lekin video par caption box nahi dikhega.
+• IMPORTANT: Subtitle file mein khaali/empty line mat chhodein. Python file reader empty lines remove karta hai, jis se aage ke captions galat dialogue par shift ho sakte hain. "-" placeholder use karein.
+Example (Dialogue ki 4 lines):
+Assalamualaikum, aap kaise hain?
+Main theek hoon.
+Aaj ka topic Arabic hai.
+Ji, shuru kijiye.
+
+Matching Subtitle TXT:
+नमस्कार, आप कैसे हैं?
+मैं ठीक हूँ।
+-
+जी, शुरू कीजिए।
+
+Subtitle optional hai. File skip karne par captions nahi dikhenge. Caption text video ke scene par display hota hai.
 
 SETTINGS & ASSETS
 Hindi/Urdu language aur starting speaker select karein. Character PNGs aur background.png Assets mein rakhein. Optional scene pictures Assets/scenes mein line number ke mutabiq rakhein. Optional music: Assets/bgm/my_music.mp3.
@@ -219,12 +252,29 @@ TXT ya PDF select karein. Har dialogue ko alag line par rakhein. Optional music:
 1) TXT FILE BANANE KA BASIC TAREEQA
 Phone ke kisi text editor mein plain text file banayein aur UTF-8 encoding mein save karein. Urdu, Arabic, Hindi ya English jis script ki zaroorat ho, usi language mein text type/paste karein. File ko Assets folder mein rakhein ya app ke file picker se select karein. Jis tool mein line-wise dialogue rule hai, wahan har speaker ka dialogue alag line par rakhein.
 
-2) ARABIC + URDU KA COMMON FORMULA
+2) SUBTITLE TXT FILE – BOOK READER AUR CARTOON TALKING
+Subtitle ek alag TXT file hoti hai; speech/dialogue TXT se mix nahi karni. Subtitle ki first non-empty line, speech/dialogue ki first non-empty line ke saath match hoti hai; second line second ke saath, aur isi tarah.
+• Har speech/dialogue line ke liye subtitle ki ek line rakhein.
+• Caption hide karna ho to us position par "-" ya "blank" likhein. Placeholder line count hota hai magar caption box nahi dikhta.
+• Empty/blank lines mat chhodein: Python reader empty lines remove karta hai, isliye captions aage shift ho sakte hain.
+• Subtitle file mein extra lines ka use nahi hota; speech lines se kam captions hon to remaining scenes par caption nahi aata.
+Example:
+Speech/dialogue file:
+Hello dosto.
+Aaj hum shuru karte hain.
+Shukriya.
+
+Subtitle file:
+नमस्कार दोस्तों।
+-
+धन्यवाद।
+
+3) ARABIC + URDU KA COMMON FORMULA
 Book Reader, Cartoon Talking, Pro Urdu aur Male Female MP3 ke Python code mein {Arabic text} ko Arabic segment maana jata hai. Braces ke bahar ka text Urdu segment hota hai (Hindi-selected profile mein uska Hindi voice counterpart). Example:
 Aaj hum dua padhenge {رَبِّ زِدْنِي عِلْمًا} aur phir uska matlab samjhenge.
 Braces ko exactly { aur } rakhein. Auto Detect tool mein braces ki zaroorat nahi; woh har line ki language detect karta hai.
 
-3) KAUN SA TOOL KAB USE KAREIN?
+4) KAUN SA TOOL KAB USE KAREIN?
 • Book Reader: ek selected narrator poori story ki har non-empty line padhta hai aur talking-character MP4 banata hai.
 • Offline Script MP3: Piper Aegis Female offline model se ek female narration MP3; 6 voice-style presets.
 • Cartoon Talking: har non-empty dialogue line par Male/Female alternate; character animation ke saath MP4.
@@ -233,13 +283,13 @@ Braces ko exactly { aur } rakhein. Auto Detect tool mein braces ki zaroorat nahi
 • Pro Urdu MP3: ek selected Male/Female profile; {Arabic} ke andar Arabic voice, bahar Urdu voice.
 • Male Female MP3: har non-empty line par Male/Female alternate; TXT/PDF; {Arabic} se usi speaker profile ki Arabic voice.
 
-4) LINE COUNT KA RULE
+5) LINE COUNT KA RULE
 Blank lines ignore hoti hain. Alternation wale tools (Cartoon Talking aur Male Female MP3) mein sirf non-empty lines count hoti hain. Speaker labels jaise MALE: ya FEMALE: likhne ki zaroorat nahi; app line order aur Start Voice setting se speaker decide karta hai.
 
-5) ONLINE / OFFLINE
+6) ONLINE / OFFLINE
 Online tools ko internet connection chahiye. Offline Piper tools ke liye required .onnx voice model aur matching .json config Assets/voices mein pehle se honi chahiye. Sirf Offline select karne se model download nahi hota.
 
-6) OUTPUT
+7) OUTPUT
 Generated MP3/MP4 files app ke Outputs folder mein banti hain aur app unhe save/open karne ka option dikhata hai.
 
 NOTE
