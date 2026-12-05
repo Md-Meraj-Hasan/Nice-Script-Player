@@ -553,11 +553,15 @@ def analyze_voice_for_lipsync(wav_path, fps=25, gender="M"):
         p70 = sorted_db[int((n - 1) * 0.70)]
         silence_threshold = min(max(-50.0, p25 + 3.0), -30.0)
         if gender == "F":
-            # The supplied female open-mouth frame is expressive, so trigger it
-            # only on stronger syllable peaks instead of ordinary voiced frames.
-            p75 = sorted_db[int((n - 1) * 0.75)]
-            open_threshold = min(max(p75 + 0.5, -14.0), -8.5)
-            close_threshold = open_threshold - 3.0
+            # Use the actual level of this voice recording. The previous
+            # fixed high threshold (-14 to -8.5 dB) was too strict for normal
+            # female Urdu/Arabic TTS and could leave the mouth closed for an
+            # entire sentence. Keep hysteresis so the mouth does not flicker.
+            open_threshold = max(
+                -42.0,
+                min(silence_threshold + 4.0, p70 - 3.0, -18.0)
+            )
+            close_threshold = open_threshold - 3.5
             states = []
             is_open = False
             for db in db_values:
@@ -566,6 +570,11 @@ def analyze_voice_for_lipsync(wav_path, fps=25, gender="M"):
                 elif is_open and db < close_threshold:
                     is_open = False
                 states.append(1 if is_open else 0)
+
+            # Remove isolated one-frame changes while retaining short syllables.
+            for i in range(1, len(states) - 1):
+                if states[i - 1] == states[i + 1] and states[i] != states[i - 1]:
+                    states[i] = states[i - 1]
         else:
             # Preserve the existing male lip-sync response.
             open_threshold = min(max(silence_threshold + 3.0, p70 - 2.0), -16.0)
