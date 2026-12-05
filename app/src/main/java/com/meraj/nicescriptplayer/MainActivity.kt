@@ -510,7 +510,7 @@ private fun refreshFolderStatus() {
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
                 copyFromDocumentTree(assetsDoc, workspace)
                 val bundledAssetCount = copyBundledAssetsIfMissing(workspace)
-                appendTerminal("[BUILT-IN ASSETS] Added $bundledAssetCount missing APK asset(s); external files kept when present.\\n")
+                appendTerminal("[BUILT-IN ASSETS] Added $bundledAssetCount missing APK asset(s); external files kept when present.\n")
                 assetsDir.mkdirs()
                 prepareBackgroundMusic(workspace)
                 ScriptProcessingService.update(applicationContext, "$title: Generating audio…")
