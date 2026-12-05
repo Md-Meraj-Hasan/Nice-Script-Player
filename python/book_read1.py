@@ -245,9 +245,10 @@ async def synthesize_segment(text: str, voice_code: str, rate: str, pitch: str, 
         print("[TTS COOLDOWN] 1.0s between Edge requests")
         await asyncio.sleep(1.0)
     TTS_REQUEST_COUNT += 1
+    # Send the exact script text to Edge TTS. The old replacement used
+    # a literal "\\1", which Edge TTS could pronounce as the Hindi word "ek".
+    # Do not inject numeric backreferences or extra spoken filler into the script.
     padded_text = text.strip()
-    padded_text = re.sub(r'([।\\.!؟])', r'\\1 ... ', padded_text)
-    padded_text = re.sub(r'([,،])', r'\\1 .. ', padded_text)
     target = Path(out_path)
     target.unlink(missing_ok=True)
     try:
@@ -512,15 +513,15 @@ def analyze_voice_for_lipsync(wav_path, fps=25, gender="M"):
         sorted_db = sorted(db_values)
         n = len(sorted_db)
 
-        if gender == "M":
-            p25 = sorted_db[int((n - 1) * 0.20)]
-            p70 = sorted_db[int((n - 1) * 0.65)]
-            silence_threshold = min(max(-50.0, p25 + 3.0), -30.0)
-            open_threshold = min(max(silence_threshold + 3.0, p70 - 2.0), -16.0)
+        p25 = sorted_db[int((n - 1) * 0.20)]
+        p70 = sorted_db[int((n - 1) * 0.65)]
+        silence_threshold = min(max(-50.0, p25 + 3.0), -30.0)
+        if gender == "F":
+            # Female voice peaks can be sustained; use a stricter threshold so
+            # the mouth opens only on clearer speech peaks, not every loud frame.
+            open_threshold = min(max(silence_threshold + 7.0, p70 + 2.0), -12.0)
         else:
-            p25 = sorted_db[int((n - 1) * 0.20)]
-            p70 = sorted_db[int((n - 1) * 0.65)]
-            silence_threshold = min(max(-50.0, p25 + 3.0), -30.0)
+            # Preserve the existing male lip-sync response.
             open_threshold = min(max(silence_threshold + 3.0, p70 - 2.0), -16.0)
 
         raw_states = [0 if db < open_threshold else 1 for db in db_values]
@@ -529,19 +530,6 @@ def analyze_voice_for_lipsync(wav_path, fps=25, gender="M"):
         for i in range(1, len(states) - 1):
             if states[i - 1] == states[i + 1] and states[i] != states[i - 1]:
                 states[i] = states[i - 1]
-
-        # Female aur Male dono ke fast flapping lip jitter ko roknay k liye hold-frame logic
-        i = 0
-        while i < len(states):
-            if states[i] == 1:
-                j = i
-                while j < len(states) and states[j] == 1:
-                    j += 1
-                if (j - i) < 2 and (i + 1) < len(states):
-                    states[i + 1] = 1
-                i = j
-            else:
-                i += 1
 
         for k in range(max(0, len(states) - 10), len(states)):
             states[k] = 0
