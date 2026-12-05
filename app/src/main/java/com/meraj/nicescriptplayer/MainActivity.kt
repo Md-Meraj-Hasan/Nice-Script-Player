@@ -93,6 +93,8 @@ SCENE IMAGE FILE NAME KAISE RAKHEIN
 DEFAULT IMAGE KYA HOGA?
 • Agar Assets/scenes mein us line number ki matching image nahi mile, to app default background.png aur selected Male/Female character images se scene banata hai.
 • Scene image optional hai; har line ke liye image dena zaroori nahi. Matching image milne par woh scene mein use hoti hai.
+DEFAULT CHARACTER/BACKGROUND FILES (Assets root):
+male_1.png, male_2.png, female_1.png, female_2.png, background.png.
 
 SETTINGS
 Language Hindi/Urdu aur Narrator Male/Female select karein. Output MP4 milega.
@@ -173,6 +175,10 @@ SCENE IMAGE FILE NAME KAISE RAKHEIN
 DEFAULT IMAGE KYA HOGA?
 • Agar matching scene image nahi mile, default background.png aur Male/Female character PNGs use honge. Scene image optional hai.
 • Character/background files Assets ke root mein rakhein; scene-specific pictures Assets/scenes/ mein.
+DEFAULT CARTOON FILES (Assets root):
+m_speaking_1.png, m_speaking_2.png, m_listening.png,
+f_speaking_1.png, f_speaking_2.png, f_listening.png,
+background.png.
 
 SETTINGS & ASSETS
 Hindi/Urdu language aur starting speaker select karein. Optional music: Assets/bgm/my_music.mp3.
@@ -304,7 +310,9 @@ Supported extensions: .png, .jpg, .jpeg, .webp.
 Code filename formats is order mein check karta hai: number (1), 2-digit (01), 3-digit (001), scene_number (scene_1, scene_01), phir img_number (img1, img01, img001). Har filename format ke liye extension priority PNG, JPG, JPEG, WEBP hai. Pehli matching image use hogi.
 • Example: Assets/scenes/1.png, Assets/scenes/2.jpg, Assets/scenes/scene_03.webp.
 • Ek hi line ke liye ek hi image rakhein taaki confusion na ho.
-DEFAULT IMAGE: Agar kisi line ki matching scene image nahi milti, to default background.png aur selected Male/Female character PNGs se scene banta hai. Isliye har line ke liye alag scene image dena zaroori nahi. Character/background images Assets ke root mein rahengi; scene images sirf Assets/scenes/ mein.
+DEFAULT IMAGE: Agar kisi line ki matching scene image nahi milti, to default background.png aur character PNGs se scene banta hai. Isliye har line ke liye alag scene image dena zaroori nahi. Character/background images Assets ke root mein rahengi; scene images sirf Assets/scenes/ mein.
+Book Reader default files: male_1.png, male_2.png, female_1.png, female_2.png, background.png.
+Cartoon Talking default files: m_speaking_1.png, m_speaking_2.png, m_listening.png, f_speaking_1.png, f_speaking_2.png, f_listening.png, background.png.
 
 4) ARABIC + URDU KA COMMON FORMULA
 Book Reader, Cartoon Talking, Pro Urdu aur Male Female MP3 ke Python code mein {Arabic text} ko Arabic segment maana jata hai. Braces ke bahar ka text Urdu segment hota hai (Hindi-selected profile mein uska Hindi voice counterpart). Example:
