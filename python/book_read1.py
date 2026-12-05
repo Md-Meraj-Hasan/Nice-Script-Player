@@ -60,8 +60,11 @@ WIDTH, HEIGHT = 1080, 1920
 SAMPLE_RATE = 24000
 FPS = 25
 
-# Keep a short cooldown between Edge-TTS requests in one Shorts job.
+# Keep Edge-TTS requests spaced out; transient service throttling is handled
+# by retrying only the failed segment (never replaying completed lines).
 TTS_REQUEST_COUNT = 0
+TTS_MAX_ATTEMPTS = 3
+TTS_REQUEST_TIMEOUT = 45
 
 VOICE_PROFILES = {
     "urdu": {
@@ -239,30 +242,48 @@ def get_scene_image_for_line(line_idx: int) -> Path:
 # AUDIO SYNTHESIS & MASTERING (PAUSES FOR BOTH M/F)
 # -------------------------------------------------------------
 async def synthesize_segment(text: str, voice_code: str, rate: str, pitch: str, volume: str, out_path: str) -> bool:
-    """One clean request per bounded chunk; let the caller's event loop stay alive."""
+    """Synthesize one segment; retry only this segment on transient Edge-TTS failures."""
     global TTS_REQUEST_COUNT
-    if TTS_REQUEST_COUNT:
-        print("[TTS COOLDOWN] 1.0s between Edge requests")
-        await asyncio.sleep(1.0)
-    TTS_REQUEST_COUNT += 1
-    # Send the exact script text to Edge TTS. The old replacement used
-    # a literal "\\1", which Edge TTS could pronounce as the Hindi word "ek".
-    # Do not inject numeric backreferences or extra spoken filler into the script.
     padded_text = text.strip()
+    if not padded_text:
+        return False
+
     target = Path(out_path)
-    target.unlink(missing_ok=True)
-    try:
-        print(f"[TTS REQUEST] voice={voice_code} chars={len(padded_text)}")
-        comm = edge_tts.Communicate(padded_text, voice_code, rate=rate, pitch=pitch, volume=volume)
-        await comm.save(str(target))
-        if target.exists() and target.stat().st_size > 300:
-            print(f"[TTS OK] voice={voice_code} bytes={target.stat().st_size}")
-            return True
-        size = target.stat().st_size if target.exists() else 0
-        print(f"[TTS ERROR] Empty audio response ({size} bytes), voice={voice_code}")
-    except Exception as exc:
-        print(f"[TTS ERROR] voice={voice_code} chars={len(padded_text)} | {type(exc).__name__}: {exc}")
-    target.unlink(missing_ok=True)
+    last_error = None
+    for attempt in range(1, TTS_MAX_ATTEMPTS + 1):
+        # A little more spacing avoids sending a burst of WebSocket requests.
+        if TTS_REQUEST_COUNT:
+            await asyncio.sleep(2.0)
+        TTS_REQUEST_COUNT += 1
+        target.unlink(missing_ok=True)
+        try:
+            print(
+                f"[TTS REQUEST] attempt={attempt}/{TTS_MAX_ATTEMPTS} "
+                f"voice={voice_code} chars={len(padded_text)}"
+            )
+            comm = edge_tts.Communicate(
+                padded_text, voice_code, rate=rate, pitch=pitch, volume=volume
+            )
+            await asyncio.wait_for(comm.save(str(target)), timeout=TTS_REQUEST_TIMEOUT)
+            if target.exists() and target.stat().st_size > 300:
+                print(f"[TTS OK] voice={voice_code} bytes={target.stat().st_size}")
+                return True
+            size = target.stat().st_size if target.exists() else 0
+            last_error = RuntimeError(f"empty audio response ({size} bytes)")
+        except Exception as exc:
+            last_error = exc
+            print(
+                f"[TTS ERROR] attempt={attempt}/{TTS_MAX_ATTEMPTS} "
+                f"voice={voice_code} | {type(exc).__name__}: {exc}"
+            )
+
+        target.unlink(missing_ok=True)
+        if attempt < TTS_MAX_ATTEMPTS:
+            delay = 2.0 * attempt
+            print(f"[TTS RETRY] retrying this segment only after {delay:.0f}s")
+            await asyncio.sleep(delay)
+
+    print(f"[TTS FAILED] segment stopped after {TTS_MAX_ATTEMPTS} attempts: {last_error}")
     return False
 
 async def generate_dialogue_audio(text: str, voice_cfg: dict, out_final_wav: Path) -> bool:
@@ -513,23 +534,31 @@ def analyze_voice_for_lipsync(wav_path, fps=25, gender="M"):
         sorted_db = sorted(db_values)
         n = len(sorted_db)
 
-        p25 = sorted_db[int((n - 1) * 0.20)]
-        p70 = sorted_db[int((n - 1) * 0.65)]
+        p25 = sorted_db[int((n - 1) * 0.25)]
+        p70 = sorted_db[int((n - 1) * 0.70)]
         silence_threshold = min(max(-50.0, p25 + 3.0), -30.0)
         if gender == "F":
-            # Female voice peaks can be sustained; use a stricter threshold so
-            # the mouth opens only on clearer speech peaks, not every loud frame.
-            open_threshold = min(max(silence_threshold + 7.0, p70 + 2.0), -12.0)
+            # The supplied female open-mouth frame is expressive, so trigger it
+            # only on stronger syllable peaks instead of ordinary voiced frames.
+            p75 = sorted_db[int((n - 1) * 0.75)]
+            open_threshold = min(max(p75 + 0.5, -14.0), -8.5)
+            close_threshold = open_threshold - 3.0
+            states = []
+            is_open = False
+            for db in db_values:
+                if not is_open and db >= open_threshold:
+                    is_open = True
+                elif is_open and db < close_threshold:
+                    is_open = False
+                states.append(1 if is_open else 0)
         else:
             # Preserve the existing male lip-sync response.
             open_threshold = min(max(silence_threshold + 3.0, p70 - 2.0), -16.0)
-
-        raw_states = [0 if db < open_threshold else 1 for db in db_values]
-
-        states = raw_states[:]
-        for i in range(1, len(states) - 1):
-            if states[i - 1] == states[i + 1] and states[i] != states[i - 1]:
-                states[i] = states[i - 1]
+            raw_states = [0 if db < open_threshold else 1 for db in db_values]
+            states = raw_states[:]
+            for i in range(1, len(states) - 1):
+                if states[i - 1] == states[i + 1] and states[i] != states[i - 1]:
+                    states[i] = states[i - 1]
 
         for k in range(max(0, len(states) - 10), len(states)):
             states[k] = 0
