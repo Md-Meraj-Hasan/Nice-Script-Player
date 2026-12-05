@@ -367,6 +367,7 @@ class MainActivity : Activity() {
                     workspace.deleteRecursively()
                     workspace.mkdirs()
                     copyFromDocumentTree(assetsDoc, workspace)
+                    copyBundledAssetsIfMissing(workspace)
                     val voices = File(workspace, "assets/voices")
                     val model = voices.listFiles()?.firstOrNull { it.isFile && it.name.endsWith(".onnx", true) }
                         ?: throw IllegalStateException("No Piper .onnx model found. Put a model and its .json config in Assets/voices.")
@@ -508,6 +509,8 @@ private fun refreshFolderStatus() {
                 workspace.mkdirs()
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
                 copyFromDocumentTree(assetsDoc, workspace)
+                val bundledAssetCount = copyBundledAssetsIfMissing(workspace)
+                appendTerminal("[BUILT-IN ASSETS] Added $bundledAssetCount missing APK asset(s); external files kept when present.\\n")
                 assetsDir.mkdirs()
                 prepareBackgroundMusic(workspace)
                 ScriptProcessingService.update(applicationContext, "$title: Generating audio…")
@@ -802,6 +805,39 @@ private fun refreshFolderStatus() {
                 if (!expected.isFile) defaultMusic.copyTo(expected, overwrite = false)
             }
         }
+    }
+
+    /**
+     * Copy APK-packaged files into the script workspace only when the external
+     * Assets tree did not provide a usable file at the same relative path.
+     * Files in app/src/main/assets stay at the Assets root (no extra folder).
+     */
+    private fun copyBundledAssetsIfMissing(destination: File): Int {
+        fun copyPath(assetPath: String): Int {
+            val children = assets.list(assetPath) ?: emptyArray()
+            if (children.isNotEmpty()) {
+                File(destination, assetPath).mkdirs()
+                return children.sumOf { child ->
+                    copyPath(if (assetPath.isEmpty()) child else "$assetPath/$child")
+                }
+            }
+
+            val target = File(destination, assetPath)
+            if (target.isFile && target.length() > 0L) return 0
+
+            return try {
+                target.parentFile?.mkdirs()
+                assets.open(assetPath).use { input ->
+                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                }
+                1
+            } catch (_: java.io.IOException) {
+                target.mkdirs()
+                0
+            }
+        }
+
+        return (assets.list("") ?: emptyArray()).sumOf { copyPath(it) }
     }
 
     private fun copyFromDocumentTree(source: DocumentFile, destination: File) {
