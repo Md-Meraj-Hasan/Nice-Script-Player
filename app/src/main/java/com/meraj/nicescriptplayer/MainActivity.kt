@@ -47,6 +47,204 @@ class MainActivity : Activity() {
         "Male Female MP3" to "male_female_mp3.py"
     )
 
+
+    // Hinglish help text is kept beside the workflow list to match the Python scripts.
+    private val scriptGuides = listOf(
+        """KYA BANATA HAI
+Book Reader aapki TXT story ko selected narrator ki awaaz mein line-by-line read karke animated talking-character video (MP4) banata hai.
+
+TXT FILE KAISE LIKHEIN
+• Har non-empty line ko ek sentence ya paragraph rakhein.
+• Puri file ek hi narrator (Male ya Female) padhega; yahan line-by-line speaker change nahi hota.
+• Urdu/Hindi text normal likhein. Arabic sentence ko { } ke andar likhein.
+• Example:
+Assalamualaikum dosto, aaj hum ek nayi kahani sunenge.
+{بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ}
+Aaj hum apni kahani shuru karte hain.
+
+SUBTITLE FILE
+Subtitle TXT optional hai. Speech TXT ki Line 1 ke saamne Subtitle TXT ki Line 1, Line 2 ke saamne Line 2. Subtitle blank chhodne par us line ka text box nahi banega.
+
+SETTINGS
+Language Hindi/Urdu aur Narrator Male/Female select karein. Scene images optional hain; Assets/scenes folder mein line number ke naam se images rakh sakte hain. Output MP4 milega.
+
+YAAD RAHE
+Arabic ke liye {Arabic text} likhein. Braces ke bahar ka text Urdu voice mein padha jayega.""",
+        """KYA BANATA HAI
+Offline Script MP3, device par installed Piper Aegis Female voice model se TXT script ka MP3 banata hai. Is option mein voice Female (Uzma-style Aegis) hoti hai.
+
+TXT FILE KAISE LIKHEIN
+• Normal TXT file banayein; Urdu text ko Urdu script mein likhein.
+• Paragraphs aur sentences normal tarah likhein. Script ko processing ke liye chhote chunks mein divide kiya jata hai.
+• Is option mein Male/Female line alternation ya {Arabic} language-switch formula nahi hai.
+
+VOICE STYLE
+6 presets milte hain:
+1 Story Telling – deep studio narration
+2 Lecture – clear aur composed
+3 Shayari – deep aur slow
+4 Emotional – tender aur heavy
+5 Comedy – expressive aur peppy
+6 Soft Soulful Story Telling – soft, intimate narration
+
+REQUIRED FILES
+Assets/voices mein Aegis Female ka .onnx model aur uski matching .json config honi chahiye. Optional background music ka naam bg_music.mp3 rakhein aur Assets/bgm mein rakhein.
+
+OUTPUT
+MP3 file Outputs mein save hogi. Ye option offline Piper model use karta hai; model files ke bina generate nahi hoga.""",
+        """KYA BANATA HAI
+Cartoon Talking aapki dialogue TXT ko animated Male/Female cartoon scenes ke saath MP4 video banata hai.
+
+DIALOGUE TXT KA RULE
+Har non-empty line ek dialogue turn hai. Har line par speaker automatically alternate hota hai:
+• Start Male: Line 1 Male, Line 2 Female, Line 3 Male, Line 4 Female…
+• Start Female: Line 1 Female, Line 2 Male, Line 3 Female, Line 4 Male…
+Blank lines ignore hoti hain. Male/Female naam ya labels likhne ki zaroorat nahi.
+
+EXAMPLE (Start Male)
+Assalamualaikum, aap kaise hain?
+Main bilkul theek hoon, aap sunaiye.
+Aaj hum ek naya topic shuru karenge.
+Ji, main sun rahi hoon.
+
+ARABIC + URDU
+Har dialogue line ke andar Arabic ko { } mein likhein. Braces ke andar Arabic voice chalegi; braces ke bahar selected Urdu/Hindi dialogue voice chalegi.
+Example:
+Aaj ka hamara topic hai {الصَّبْرُ جَمِيلٌ} aur iska matlab hai sabr khoobsurat hai.
+
+SUBTITLE TXT
+Optional hai. Subtitle ki Line 1, dialogue Line 1 ke saath match hoti hai. Dono files ki line order same rakhein.
+
+SETTINGS & ASSETS
+Hindi/Urdu language aur starting speaker select karein. Character PNGs aur background.png Assets mein rakhein. Optional scene pictures Assets/scenes mein line number ke mutabiq rakhein. Optional music: Assets/bgm/my_music.mp3.
+OUTPUT: MP4 video.""",
+        """KYA BANATA HAI
+Auto Detect Script MP3 har non-empty line ki language khud pehchaan kar us line ka audio banata hai. TXT aur text-based PDF dono input ho sakte hain.
+
+TXT/PDF KAISE LIKHEIN
+• Har line mein ek language ya ek clear sentence rakhein.
+• Hindi Devanagari mein, Urdu Urdu script mein, Arabic Arabic script mein aur English Roman letters mein likhein.
+• Is option mein { } braces lagane ki zaroorat nahi. Language automatic detect hoti hai.
+• Ek line mein kai languages mix karne se detection expected result na de sakta hai; behtar hai language-wise alag lines rakhein.
+
+CODE KE DETECTION RULES
+• Devanagari letters milne par Hindi.
+• Latin letters Arabic letters se zyada hon to English.
+• Urdu ke khaas letters/words milne par Urdu.
+• Baaki Arabic-script text ko Arabic maana jata hai.
+• Script ke current rule ke mutabiq Hindi aur Urdu lines Female voice, jabki Arabic aur English lines Male voice mapping use karti hain.
+
+ENGINE
+Online mode Edge TTS use karta hai. Offline mode ke liye har detected language ka matching Piper .onnx model aur .json config Assets/voices mein hona chahiye. Offline models missing hon to us language ki line generate nahi hogi.
+
+EXAMPLE
+आज मौसम बहुत अच्छा है।
+آج موسم بہت اچھا ہے۔
+السلام عليكم ورحمة الله وبركاته
+Today we will start the lesson.
+
+Output MP3 hoga. Optional background music: Assets/bgm/bg_music.mp3.""",
+        """KYA BANATA HAI
+Hindi Script MP3 poori Hindi TXT file ko ek selected Hindi voice mein MP3 banata hai.
+
+TXT FILE KAISE LIKHEIN
+• Hindi ko Devanagari mein likhein.
+• Har line ya paragraph normal sentence ki tarah likh sakte hain.
+• Is option mein Male/Female alternation nahi hota; selected voice poori file padhti hai.
+• Ye Hindi-specific tool hai; Urdu/Arabic ke liye Pro Urdu ya Auto Detect option use karein.
+
+OPTIONS
+• Online: 8 Edge Hindi voice styles mein se select karein.
+• Offline: Assets/voices mein available Piper Hindi model select karein.
+• Speed: 4 speed options.
+• Echo: 4 echo effects.
+• Background Music: Agar bg_music.mp3 Assets/bgm mein ho to 3 volume levels select kar sakte hain.
+
+EXAMPLE
+नमस्कार दोस्तों।
+आज हम एक नई कहानी सुनेंगे।
+इस कहानी से हमें बहुत अच्छी सीख मिलेगी।
+
+Output MP3 file Outputs mein save hogi.""",
+        """KYA BANATA HAI
+Pro Urdu MP3 Urdu aur Arabic ko ek hi TXT file mein alag-alag voice engines se read karke MP3 banata hai.
+
+SABSE IMPORTANT FORMULA
+• Braces { } ke bahar ka text Urdu voice mein padha jayega.
+• Braces { } ke andar ka text Arabic voice mein padha jayega.
+• Arabic text ko harakat ke saath likh sakte hain.
+• Braces ke andar sirf Arabic rakhein; braces ko delete na karein.
+
+EXAMPLE TXT
+السلام علیکم دوستو، آج ہم ایک اہم بات سیکھیں گے۔
+{بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ}
+یہ ایک خوبصورت دعا ہے۔
+{رَبِّ زِدْنِي عِلْمًا}
+اس دعا کا مطلب ہے کہ اے میرے رب، میرے علم میں اضافہ فرما۔
+
+VOICE MODE
+Female select karne par Urdu ke liye Uzma PK aur Arabic ke liye Zariyah SA profile use hoti hai.
+Male select karne par Urdu ke liye Asad PK aur Arabic ke liye Hamed SA profile use hoti hai.
+
+IMPORTANT
+Ye line-by-line Male/Female alternation nahi karta. Aap ek hi Male ya Female profile select karte hain; braces sirf Urdu/Arabic language switch karte hain.
+Output MP3 hoga. Optional background music: Assets/bgm/bg_music.mp3.""",
+        """KYA BANATA HAI
+Male Female MP3 dialogue TXT/PDF ko alternating Male aur Female voices mein MP3 banata hai.
+
+DIALOGUE FILE KA RULE
+Har non-empty line ek speaker ka dialogue hai. Speaker names likhne ki zaroorat nahi.
+• Start Voice Male: Line 1 Male, Line 2 Female, Line 3 Male, Line 4 Female…
+• Start Voice Female: Line 1 Female, Line 2 Male, Line 3 Female, Line 4 Male…
+• Empty/blank lines skip hoti hain; agla non-empty line agle speaker ko milega.
+
+EXAMPLE (Start Voice Male)
+Assalamualaikum, aap kaise hain?
+Wa alaikum assalam, main theek hoon.
+Aaj hum Arabic ka ek jumla bhi seekhenge {السَّلَامُ عَلَيْكُمْ}
+Ji, iska matlab hai aap par salamati ho.
+
+ARABIC FORMULA
+{Arabic text} ke andar Arabic voice use hoti hai. Braces ke bahar selected dialogue speaker ki Urdu/Hindi voice use hoti hai. Is tarah Arabic phrase bhi usi line ke Male ya Female profile se match hota hai.
+
+LANGUAGE
+Urdu select karne par Asad (Male) / Uzma (Female); Hindi select karne par Madhur (Male) / Swara (Female) profiles use hoti hain. Start Voice se pehla speaker choose karein.
+
+FILE & OUTPUT
+TXT ya PDF select karein. Har dialogue ko alag line par rakhein. Optional music: Assets/bgm/my_music.mp3. Output MP3 hoga."""
+    )
+
+    private val fullManualGuide = """NICE SCRIPT PLAYER – HINGLISH USER MANUAL
+
+1) TXT FILE BANANE KA BASIC TAREEQA
+Phone ke kisi text editor mein plain text file banayein aur UTF-8 encoding mein save karein. Urdu, Arabic, Hindi ya English jis script ki zaroorat ho, usi language mein text type/paste karein. File ko Assets folder mein rakhein ya app ke file picker se select karein. Jis tool mein line-wise dialogue rule hai, wahan har speaker ka dialogue alag line par rakhein.
+
+2) ARABIC + URDU KA COMMON FORMULA
+Book Reader, Cartoon Talking, Pro Urdu aur Male Female MP3 ke Python code mein {Arabic text} ko Arabic segment maana jata hai. Braces ke bahar ka text Urdu segment hota hai (Hindi-selected profile mein uska Hindi voice counterpart). Example:
+Aaj hum dua padhenge {رَبِّ زِدْنِي عِلْمًا} aur phir uska matlab samjhenge.
+Braces ko exactly { aur } rakhein. Auto Detect tool mein braces ki zaroorat nahi; woh har line ki language detect karta hai.
+
+3) KAUN SA TOOL KAB USE KAREIN?
+• Book Reader: ek selected narrator poori story ki har non-empty line padhta hai aur talking-character MP4 banata hai.
+• Offline Script MP3: Piper Aegis Female offline model se ek female narration MP3; 6 voice-style presets.
+• Cartoon Talking: har non-empty dialogue line par Male/Female alternate; character animation ke saath MP4.
+• Auto Detect Script MP3: har line ki Hindi/Urdu/Arabic/English language detect karke MP3; TXT/PDF aur Online/Offline.
+• Hindi Script MP3: selected Hindi voice poori TXT file padhti hai; speed, echo aur optional music.
+• Pro Urdu MP3: ek selected Male/Female profile; {Arabic} ke andar Arabic voice, bahar Urdu voice.
+• Male Female MP3: har non-empty line par Male/Female alternate; TXT/PDF; {Arabic} se usi speaker profile ki Arabic voice.
+
+4) LINE COUNT KA RULE
+Blank lines ignore hoti hain. Alternation wale tools (Cartoon Talking aur Male Female MP3) mein sirf non-empty lines count hoti hain. Speaker labels jaise MALE: ya FEMALE: likhne ki zaroorat nahi; app line order aur Start Voice setting se speaker decide karta hai.
+
+5) ONLINE / OFFLINE
+Online tools ko internet connection chahiye. Offline Piper tools ke liye required .onnx voice model aur matching .json config Assets/voices mein pehle se honi chahiye. Sirf Offline select karne se model download nahi hota.
+
+6) OUTPUT
+Generated MP3/MP4 files app ke Outputs folder mein banti hain aur app unhe save/open karne ka option dikhata hai.
+
+NOTE
+Language detection aur voice assignment Python script ke current rules par based hain. Ek line mein multiple languages mix karne ke bajaye language-wise alag lines rakhein, khaaskar Auto Detect mein."""
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
@@ -179,6 +377,18 @@ class MainActivity : Activity() {
             textSize = 13f
             setTextColor(0xFFAAB8CC.toInt())
             setPadding(0, 0, 0, dp(12))
+        })
+        val manualButton = Button(this).apply {
+            text = "📘  READ HINGLISH SCRIPT GUIDE"
+            isAllCaps = false
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF071923.toInt())
+            background = rounded(0xFF65D6C4.toInt(), 14f)
+            setOnClickListener { showManualGuide() }
+        }
+        content.addView(manualButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            bottomMargin = dp(14)
         })
 
         val icons = listOf("📖", "🎧", "🎭", "🔎", "🇮🇳", "🎙️", "👥")
@@ -471,15 +681,35 @@ private fun refreshFolderStatus() {
             else "Assets folder: Connected: ${assets.name}"
     }
 
+    private fun showManualGuide() {
+        val guideText = TextView(this).apply {
+            text = fullManualGuide
+            textSize = 14f
+            setTextColor(0xFFE6EDF7.toInt())
+            setTextIsSelectable(true)
+            setPadding(dp(18), dp(14), dp(18), dp(18))
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(guideText)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Hinglish User Manual")
+            .setView(scroll)
+            .setPositiveButton("CLOSE", null)
+            .show()
+    }
+
     private fun openScriptDialog(index: Int) {
         val ids = listOf("book_reader", "offline_script_mp3", "cartoon_talking", "auto_detect_script_mp3",
             "hindi_script_mp3", "pro_urdu_mp3", "male_female_mp3")
         val item = sections[index]
         AlertDialog.Builder(this)
-            .setTitle(item.first)
-            .setMessage("The original Python workflow will run. Whenever it needs information, an input dialog will appear. Keep the Assets folder connected and put your source files there.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Start") { _, _ -> executeScript(ids[index], item.first, "[]") }
+            .setTitle(item.first + " – Guide")
+            .setMessage(scriptGuides[index])
+            .setNegativeButton("CANCEL", null)
+            .setNeutralButton("FULL MANUAL") { _, _ -> showManualGuide() }
+            .setPositiveButton("START") { _, _ -> executeScript(ids[index], item.first, "[]") }
             .show()
     }
 
