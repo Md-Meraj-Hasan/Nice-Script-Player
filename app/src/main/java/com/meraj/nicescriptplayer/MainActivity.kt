@@ -360,24 +360,6 @@ Language detection aur voice assignment Python script ke current rules par based
         })
         page.addView(header, LinearLayout.LayoutParams(-1, dp(68)))
 
-        val guideRow = LinearLayout(this).apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(0, dp(3), 0, dp(2))
-        }
-        val guide = Button(this).apply {
-            text = "📘  USER GUIDE"
-            isAllCaps = false
-            textSize = 10f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFFB9F5E9.toInt())
-            background = rounded(0xFF18354B.toInt(), 12f, 0xFF2A7180.toInt())
-            minHeight = dp(32)
-            setPadding(dp(10), 0, dp(10), 0)
-            setOnClickListener { showManualGuide() }
-        }
-        guideRow.addView(guide, LinearLayout.LayoutParams(-2, dp(32)))
-        page.addView(guideRow, LinearLayout.LayoutParams(-1, dp(37)))
-
         page.addView(TextView(this).apply {
             text = "SCRIPT TOOLS"
             textSize = 12f
@@ -452,7 +434,7 @@ Language detection aur voice assignment Python script ke current rules par based
         page.addView(grid, LinearLayout.LayoutParams(-1, -2))
 
         page.addView(TextView(this).apply {
-            text = "ASSETS & FILES"
+            text = "OTHER TOOLS"
             textSize = 12f
             letterSpacing = 0.15f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -460,85 +442,62 @@ Language detection aur voice assignment Python script ke current rules par based
             setPadding(dp(3), dp(3), 0, dp(6))
         })
 
-        val assetsCard = LinearLayout(this).apply {
+        // Four compact, equally weighted controls stay on one horizontal line.
+        val otherTools = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(9), dp(10), dp(9))
-            background = rounded(0xFF493A2B.toInt(), 15f, 0xFF987044.toInt())
         }
-        val assetInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        assetInfo.addView(TextView(this).apply {
-            text = "📁  ASSETS FOLDER"
-            textSize = 13f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFFFFFFFF.toInt())
-        })
-        folderStatus = TextView(this).apply {
-            textSize = 10f
-            maxLines = 1
-            setTextColor(0xFFFFD99A.toInt())
-            setPadding(0, dp(3), 0, 0)
+        fun addOtherTool(icon: String, label: String, bg: Int, stroke: Int, action: () -> Unit) {
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(7), dp(2), dp(7))
+                background = rounded(bg, 13f, stroke)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+                addView(TextView(this@MainActivity).apply {
+                    text = icon
+                    textSize = 17f
+                    gravity = Gravity.CENTER
+                    setTextColor(0xFFFFFFFF.toInt())
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = label
+                    textSize = 9f
+                    gravity = Gravity.CENTER
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(0xFFFFFFFF.toInt())
+                    maxLines = 1
+                    includeFontPadding = false
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+            }
+            otherTools.addView(tile, LinearLayout.LayoutParams(0, dp(57), 1f).apply {
+                if (otherTools.childCount > 0) leftMargin = dp(4)
+                if (otherTools.childCount < 3) rightMargin = dp(4)
+            })
         }
-        assetInfo.addView(folderStatus)
-        assetsCard.addView(assetInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        val connect = Button(this).apply {
-            text = "CONNECT"
-            isAllCaps = false
-            textSize = 11f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFF172333.toInt())
-            background = rounded(0xFFFFC66D.toInt(), 11f)
-            minHeight = dp(40)
-            setPadding(dp(10), 0, dp(10), 0)
-            setOnClickListener { openFolderPicker() }
-        }
-        assetsCard.addView(connect, LinearLayout.LayoutParams(-2, dp(40)))
-        page.addView(assetsCard, LinearLayout.LayoutParams(-1, dp(66)))
 
-        page.addView(TextView(this).apply {
-            text = "VOICE TOOLS"
-            textSize = 12f
-            letterSpacing = 0.15f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFFB9A4FF.toInt())
-            setPadding(dp(3), dp(8), 0, dp(6))
-        })
+        addOtherTool("📂", "CONNECT", 0xFF493A2B.toInt(), 0xFF987044.toInt()) {
+            openFolderPicker()
+        }
+        addOtherTool("♫", "EDGE TTS", 0xFF302D58.toInt(), 0xFF7569B5.toInt()) {
+            showTtsDialog()
+        }
+        addOtherTool("📘", "MANUAL", 0xFF18354B.toInt(), 0xFF2A7180.toInt()) {
+            showManualGuide()
+        }
+        addOtherTool("●  ◉", "RUNNING", 0xFF174638.toInt(), 0xFF32866A.toInt()) {
+            val dialog = terminalDialog
+            if (dialog != null) {
+                if (dialog.isShowing) dialog.dismiss() else dialog.show()
+            } else {
+                android.widget.Toast.makeText(this, "No running task yet.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        page.addView(otherTools, LinearLayout.LayoutParams(-1, dp(57)))
 
-        val voiceCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(9), dp(10), dp(9))
-            background = rounded(0xFF302D58.toInt(), 15f, 0xFF7569B5.toInt())
-        }
-        val voiceInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        voiceInfo.addView(TextView(this).apply {
-            text = "♫  ONLINE EDGE TTS"
-            textSize = 13f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFFFFFFFF.toInt())
-        })
-        ttsStatus = TextView(this).apply {
-            text = "Ready"
-            textSize = 10f
-            maxLines = 1
-            setTextColor(0xFFD4CCFF.toInt())
-            setPadding(0, dp(3), 0, 0)
-        }
-        voiceInfo.addView(ttsStatus)
-        voiceCard.addView(voiceInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        val test = Button(this).apply {
-            text = "TEST VOICE"
-            isAllCaps = false
-            textSize = 11f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFF201B3B.toInt())
-            background = rounded(0xFFB9A4FF.toInt(), 11f)
-            minHeight = dp(40)
-            setPadding(dp(10), 0, dp(10), 0)
-            setOnClickListener { showTtsDialog() }
-        }
-        voiceCard.addView(test, LinearLayout.LayoutParams(-2, dp(40)))
-        page.addView(voiceCard, LinearLayout.LayoutParams(-1, dp(66)))
+
 
         val footerPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
