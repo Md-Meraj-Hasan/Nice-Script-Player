@@ -323,57 +323,68 @@ Language detection aur voice assignment Python script ke current rules par based
     }
 
     private fun buildScreen() {
-        // Fixed home layout: all six tools, workspace and voice controls fit
-        // on the first screen without a vertically scrolling page.
+        // One-screen dashboard: script cards first, supporting tools grouped
+        // into clear sections below. The content expands to use the screen.
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0B1220.toInt())
-            setPadding(dp(16), dp(10), dp(16), dp(8))
+            setBackgroundColor(0xFF081322.toInt())
+            setPadding(dp(14), dp(9), dp(14), dp(8))
         }
 
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(11), dp(12), dp(11))
-            background = rounded(0xFF172943.toInt(), 20f, 0xFF294568.toInt())
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(11))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFF124B68.toInt(), 0xFF176B70.toInt(), 0xFF303E78.toInt())
+            ).apply { cornerRadius = dp(18).toFloat() }
         }
-        val heroText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        heroText.addView(TextView(this).apply {
+        header.addView(TextView(this).apply {
             text = "NICE SCRIPT PLAYER"
+            textSize = 22f
+            letterSpacing = 0.035f
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+            maxLines = 1
+        }, LinearLayout.LayoutParams(-1, -2))
+        header.addView(TextView(this).apply {
+            text = "CREATE  •  SPEAK  •  SHARE"
             textSize = 10f
-            letterSpacing = 0.14f
+            letterSpacing = 0.16f
+            gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFF65D6C4.toInt())
-        })
-        heroText.addView(TextView(this).apply {
-            text = "Create. Speak. Share."
-            textSize = 21f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFFF5F8FF.toInt())
+            setTextColor(0xFFB9F5E9.toInt())
             setPadding(0, dp(3), 0, 0)
         })
-        hero.addView(heroText, LinearLayout.LayoutParams(0, -2, 1f))
-        val manualButton = Button(this).apply {
-            text = "📘 GUIDE"
+        page.addView(header, LinearLayout.LayoutParams(-1, dp(68)))
+
+        val guideRow = LinearLayout(this).apply {
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(0, dp(3), 0, dp(2))
+        }
+        val guide = Button(this).apply {
+            text = "📘  USER GUIDE"
             isAllCaps = false
-            textSize = 11f
+            textSize = 10f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFF071923.toInt())
-            background = rounded(0xFF65D6C4.toInt(), 12f)
-            setPadding(dp(8), 0, dp(8), 0)
-            minWidth = 0
+            setTextColor(0xFFB9F5E9.toInt())
+            background = rounded(0xFF18354B.toInt(), 12f, 0xFF2A7180.toInt())
+            minHeight = dp(32)
+            setPadding(dp(10), 0, dp(10), 0)
             setOnClickListener { showManualGuide() }
         }
-        hero.addView(manualButton, LinearLayout.LayoutParams(-2, dp(42)))
-        page.addView(hero, LinearLayout.LayoutParams(-1, -2))
+        guideRow.addView(guide, LinearLayout.LayoutParams(-2, dp(32)))
+        page.addView(guideRow, LinearLayout.LayoutParams(-1, dp(37)))
 
         page.addView(TextView(this).apply {
             text = "SCRIPT TOOLS"
-            textSize = 11f
-            letterSpacing = 0.16f
+            textSize = 12f
+            letterSpacing = 0.15f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFF65D6C4.toInt())
-            setPadding(dp(2), dp(12), 0, dp(7))
+            setTextColor(0xFF65E0CF.toInt())
+            setPadding(dp(3), dp(5), 0, dp(7))
         })
 
         val icons = listOf("📖", "🎭", "🔎", "🇮🇳", "🎙️", "👥")
@@ -384,6 +395,11 @@ Language detection aur voice assignment Python script ke current rules par based
             "Hindi to MP3",
             "Urdu audio",
             "Male + Female dialogue"
+        )
+        val colors = intArrayOf(
+            0xFF173B58.toInt(), 0xFF49345F.toInt(),
+            0xFF244C62.toInt(), 0xFF59452C.toInt(),
+            0xFF1F5360.toInt(), 0xFF493B68.toInt()
         )
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         for (rowIndex in 0 until 3) {
@@ -397,15 +413,15 @@ Language detection aur voice assignment Python script ke current rules par based
                 val tool = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setPadding(dp(7), dp(8), dp(7), dp(8))
-                    background = rounded(0xFF151F32.toInt(), 17f, 0xFF2A3C57.toInt())
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                    background = rounded(colors[index], 16f, 0xFF55718E.toInt())
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { openScriptDialog(index) }
                 }
                 tool.addView(TextView(this).apply {
                     text = icons[index]
-                    textSize = 23f
+                    textSize = 24f
                     gravity = Gravity.CENTER
                     setPadding(0, 0, 0, dp(3))
                 })
@@ -414,19 +430,19 @@ Language detection aur voice assignment Python script ke current rules par based
                     textSize = 13f
                     gravity = Gravity.CENTER
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    setTextColor(0xFFF1F5FC.toInt())
+                    setTextColor(0xFFFFFFFF.toInt())
                     maxLines = 2
                 })
                 tool.addView(TextView(this).apply {
                     text = descriptions[index]
                     textSize = 10f
                     gravity = Gravity.CENTER
-                    setTextColor(0xFF91A4BD.toInt())
+                    setTextColor(0xFFD3E2F1.toInt())
                     setPadding(0, dp(2), 0, 0)
                     maxLines = 1
                 })
                 row.addView(tool, LinearLayout.LayoutParams(0, dp(91), 1f).apply {
-                    if (columnIndex == 0) rightMargin = dp(7) else leftMargin = dp(7)
+                    if (columnIndex == 0) rightMargin = dp(6) else leftMargin = dp(6)
                 })
             }
             grid.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
@@ -435,103 +451,105 @@ Language detection aur voice assignment Python script ke current rules par based
         }
         page.addView(grid, LinearLayout.LayoutParams(-1, -2))
 
-        // Fixed bottom section keeps storage and voice controls visible.
         page.addView(TextView(this).apply {
-            text = "QUICK SETTINGS"
-            textSize = 11f
-            letterSpacing = 0.16f
+            text = "ASSETS & FILES"
+            textSize = 12f
+            letterSpacing = 0.15f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFF65D6C4.toInt())
-            setPadding(dp(2), dp(5), 0, dp(7))
+            setTextColor(0xFFFFC66D.toInt())
+            setPadding(dp(3), dp(3), 0, dp(6))
         })
 
-        val bottomRow = LinearLayout(this).apply {
+        val assetsCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(9), dp(10), dp(9))
+            background = rounded(0xFF493A2B.toInt(), 15f, 0xFF987044.toInt())
         }
-        val storage = cardContainer().apply {
-            setPadding(dp(11), dp(11), dp(11), dp(10))
-        }
-        storage.addView(TextView(this).apply {
+        val assetInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        assetInfo.addView(TextView(this).apply {
             text = "📁  ASSETS FOLDER"
-            textSize = 11f
+            textSize = 13f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFFF1F5FC.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
         })
+        folderStatus = TextView(this).apply {
+            textSize = 10f
+            maxLines = 1
+            setTextColor(0xFFFFD99A.toInt())
+            setPadding(0, dp(3), 0, 0)
+        }
+        assetInfo.addView(folderStatus)
+        assetsCard.addView(assetInfo, LinearLayout.LayoutParams(0, -2, 1f))
         val connect = Button(this).apply {
             text = "CONNECT"
             isAllCaps = false
             textSize = 11f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFF071923.toInt())
-            background = rounded(0xFF65D6C4.toInt(), 11f)
-            setPadding(dp(5), 0, dp(5), 0)
-            minHeight = dp(38)
+            setTextColor(0xFF172333.toInt())
+            background = rounded(0xFFFFC66D.toInt(), 11f)
+            minHeight = dp(40)
+            setPadding(dp(10), 0, dp(10), 0)
             setOnClickListener { openFolderPicker() }
         }
-        storage.addView(connect, LinearLayout.LayoutParams(-1, dp(38)).apply {
-            topMargin = dp(7)
-        })
-        folderStatus = TextView(this).apply {
-            textSize = 9f
-            maxLines = 2
-            setTextColor(0xFF65D6C4.toInt())
-            setPadding(0, dp(5), 0, 0)
-        }
-        storage.addView(folderStatus)
-        bottomRow.addView(storage, LinearLayout.LayoutParams(0, -2, 1f).apply {
-            rightMargin = dp(6)
+        assetsCard.addView(connect, LinearLayout.LayoutParams(-2, dp(40)))
+        page.addView(assetsCard, LinearLayout.LayoutParams(-1, dp(66)))
+
+        page.addView(TextView(this).apply {
+            text = "VOICE TOOLS"
+            textSize = 12f
+            letterSpacing = 0.15f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFB9A4FF.toInt())
+            setPadding(dp(3), dp(8), 0, dp(6))
         })
 
-        val tts = cardContainer().apply {
-            setPadding(dp(11), dp(11), dp(11), dp(10))
+        val voiceCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(9), dp(10), dp(9))
+            background = rounded(0xFF302D58.toInt(), 15f, 0xFF7569B5.toInt())
         }
-        tts.addView(TextView(this).apply {
-            text = "♫  VOICE ENGINE"
-            textSize = 11f
+        val voiceInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        voiceInfo.addView(TextView(this).apply {
+            text = "♫  ONLINE EDGE TTS"
+            textSize = 13f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFFF1F5FC.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
         })
-        tts.addView(TextView(this).apply {
-            text = "Online Edge TTS"
+        ttsStatus = TextView(this).apply {
+            text = "Ready"
             textSize = 10f
-            setTextColor(0xFFAAB8CC.toInt())
-            setPadding(0, dp(4), 0, 0)
-        })
+            maxLines = 1
+            setTextColor(0xFFD4CCFF.toInt())
+            setPadding(0, dp(3), 0, 0)
+        }
+        voiceInfo.addView(ttsStatus)
+        voiceCard.addView(voiceInfo, LinearLayout.LayoutParams(0, -2, 1f))
         val test = Button(this).apply {
             text = "TEST VOICE"
             isAllCaps = false
             textSize = 11f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFFF4F7FC.toInt())
-            background = rounded(0xFF263B59.toInt(), 11f, 0xFF3B587D.toInt())
-            minHeight = dp(38)
-            setPadding(dp(5), 0, dp(5), 0)
+            setTextColor(0xFF201B3B.toInt())
+            background = rounded(0xFFB9A4FF.toInt(), 11f)
+            minHeight = dp(40)
+            setPadding(dp(10), 0, dp(10), 0)
             setOnClickListener { showTtsDialog() }
         }
-        tts.addView(test, LinearLayout.LayoutParams(-1, dp(38)).apply {
-            topMargin = dp(7)
-        })
-        ttsStatus = TextView(this).apply {
-            text = "Ready"
-            textSize = 9f
-            maxLines = 1
-            setTextColor(0xFF91A4BD.toInt())
-            setPadding(0, dp(5), 0, 0)
-        }
-        tts.addView(ttsStatus)
-        bottomRow.addView(tts, LinearLayout.LayoutParams(0, -2, 1f).apply {
-            leftMargin = dp(6)
-        })
-        page.addView(bottomRow, LinearLayout.LayoutParams(-1, -2))
+        voiceCard.addView(test, LinearLayout.LayoutParams(-2, dp(40)))
+        page.addView(voiceCard, LinearLayout.LayoutParams(-1, dp(66)))
 
         page.addView(TextView(this).apply {
-            text = "NICE SCRIPT PLAYER  •  Made for your creative workflow"
+            text = "NICE SCRIPT PLAYER  •  YOUR CREATIVE WORKSPACE"
             textSize = 9f
+            letterSpacing = 0.07f
             gravity = Gravity.CENTER
-            setTextColor(0xFF71829A.toInt())
-            setPadding(0, dp(8), 0, 0)
-        })
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF91A9C4.toInt())
+            setPadding(0, dp(9), 0, dp(2))
+        }, LinearLayout.LayoutParams(-1, -2))
+
         setContentView(page)
     }
 
