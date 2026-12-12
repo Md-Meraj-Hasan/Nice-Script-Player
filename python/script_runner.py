@@ -18,7 +18,6 @@ from pathlib import Path
 
 SCRIPT_FILES = {
     "book_reader": "book_read1.py",
-    "offline_script_mp3": "offline_script_mp3.py",
     "cartoon_talking": "cartoon_talking.py",
     "auto_detect_script_mp3": "auto_detect_script_mp3.py",
     "hindi_script_mp3": "hindi_script_mp3.py",
