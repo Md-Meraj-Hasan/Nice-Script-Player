@@ -452,6 +452,7 @@ Language detection aur voice assignment Python script ke current rules par based
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        var runningEyeIcon: TextView? = null
         fun addOtherTool(icon: String, label: String, bg: Int, stroke: Int, action: () -> Unit) {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -461,12 +462,14 @@ Language detection aur voice assignment Python script ke current rules par based
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { action() }
-                addView(TextView(this@MainActivity).apply {
+                val iconView = TextView(this@MainActivity).apply {
                     text = icon
                     textSize = 17f
                     gravity = Gravity.CENTER
                     setTextColor(0xFFFFFFFF.toInt())
-                })
+                }
+                if (label == "RUNNING") runningEyeIcon = iconView
+                addView(iconView)
                 addView(TextView(this@MainActivity).apply {
                     text = label
                     textSize = 9f
@@ -492,10 +495,16 @@ Language detection aur voice assignment Python script ke current rules par based
         addOtherTool("📘", "MANUAL", 0xFF18354B.toInt(), 0xFF2A7180.toInt()) {
             showManualGuide()
         }
-        addOtherTool("●  ◉", "RUNNING", 0xFF174638.toInt(), 0xFF32866A.toInt()) {
+        addOtherTool("◉", "RUNNING", 0xFF174638.toInt(), 0xFF32866A.toInt()) {
             val dialog = terminalDialog
             if (dialog != null) {
-                if (dialog.isShowing) dialog.dismiss() else dialog.show()
+                if (dialog.isShowing) {
+                    dialog.dismiss()
+                    runningEyeIcon?.text = "⊘"
+                } else {
+                    dialog.show()
+                    runningEyeIcon?.text = "◉"
+                }
             } else {
                 android.widget.Toast.makeText(this, "No running task yet.", android.widget.Toast.LENGTH_SHORT).show()
             }
