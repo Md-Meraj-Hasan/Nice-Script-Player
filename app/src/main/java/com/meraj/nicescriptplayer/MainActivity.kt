@@ -331,6 +331,11 @@ Language detection aur voice assignment Python script ke current rules par based
             setPadding(dp(14), dp(9), dp(14), dp(8))
         }
 
+        // Retain internal status targets used by background task callbacks.
+        // The compact home row no longer displays separate status cards.
+        folderStatus = TextView(this)
+        ttsStatus = TextView(this)
+
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
