@@ -39,7 +39,6 @@ class MainActivity : Activity() {
     private var terminalScroll: ScrollView? = null
     private val sections = listOf(
         "Book Reader" to "book_read1.py",
-        "Offline Script MP3" to "offline_script_mp3.py",
         "Cartoon Talking" to "cartoon_talking.py",
         "Auto Detect Script MP3" to "auto_detect_script_mp3.py",
         "Hindi Script MP3" to "hindi_script_mp3.py",
@@ -101,28 +100,6 @@ Language Hindi/Urdu aur Narrator Male/Female select karein. Output MP4 milega.
 
 YAAD RAHE
 Arabic ke liye {Arabic text} likhein. Braces ke bahar ka text Urdu voice mein padha jayega.""",
-        """KYA BANATA HAI
-Offline Script MP3, device par installed Piper Aegis Female voice model se TXT script ka MP3 banata hai. Is option mein voice Female (Uzma-style Aegis) hoti hai.
-
-TXT FILE KAISE LIKHEIN
-• Normal TXT file banayein; Urdu text ko Urdu script mein likhein.
-• Paragraphs aur sentences normal tarah likhein. Script ko processing ke liye chhote chunks mein divide kiya jata hai.
-• Is option mein Male/Female line alternation ya {Arabic} language-switch formula nahi hai.
-
-VOICE STYLE
-6 presets milte hain:
-1 Story Telling – deep studio narration
-2 Lecture – clear aur composed
-3 Shayari – deep aur slow
-4 Emotional – tender aur heavy
-5 Comedy – expressive aur peppy
-6 Soft Soulful Story Telling – soft, intimate narration
-
-REQUIRED FILES
-Assets/voices mein Aegis Female ka .onnx model aur uski matching .json config honi chahiye. Optional background music ka naam bg_music.mp3 rakhein aur Assets/bgm mein rakhein.
-
-OUTPUT
-MP3 file Outputs mein save hogi. Ye option offline Piper model use karta hai; model files ke bina generate nahi hoga.""",
         """KYA BANATA HAI
 Cartoon Talking aapki dialogue TXT ko animated Male/Female cartoon scenes ke saath MP4 video banata hai.
 
@@ -321,7 +298,6 @@ Braces ko exactly { aur } rakhein. Auto Detect tool mein braces ki zaroorat nahi
 
 5) KAUN SA TOOL KAB USE KAREIN?
 • Book Reader: ek selected narrator poori story ki har non-empty line padhta hai aur talking-character MP4 banata hai.
-• Offline Script MP3: Piper Aegis Female offline model se ek female narration MP3; 6 voice-style presets.
 • Cartoon Talking: har non-empty dialogue line par Male/Female alternate; character animation ke saath MP4.
 • Auto Detect Script MP3: har line ki Hindi/Urdu/Arabic/English language detect karke MP3; TXT/PDF aur Online/Offline.
 • Hindi Script MP3: selected Hindi voice poori TXT file padhti hai; speed, echo aur optional music.
@@ -486,10 +462,9 @@ Language detection aur voice assignment Python script ke current rules par based
             bottomMargin = dp(14)
         })
 
-        val icons = listOf("📖", "🎧", "🎭", "🔎", "🇮🇳", "🎙️", "👥")
+        val icons = listOf("📖", "🎭", "🔎", "🇮🇳", "🎙️", "👥")
         val descriptions = listOf(
             "Read books and create narration",
-            "Generate audio with offline voice",
             "Create talking cartoon scenes",
             "Detect script language automatically",
             "Convert Hindi scripts to MP3",
@@ -780,12 +755,14 @@ private fun refreshFolderStatus() {
         val guideText = TextView(this).apply {
             text = fullManualGuide
             textSize = 14f
-            setTextColor(0xFFE6EDF7.toInt())
+            setTextColor(0xFF202A36.toInt())
+            setBackgroundColor(0xFFFFFFFF.toInt())
             setTextIsSelectable(true)
             setPadding(dp(18), dp(14), dp(18), dp(18))
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
+            setBackgroundColor(0xFFFFFFFF.toInt())
             addView(guideText)
         }
         AlertDialog.Builder(this)
@@ -796,7 +773,7 @@ private fun refreshFolderStatus() {
     }
 
     private fun openScriptDialog(index: Int) {
-        val ids = listOf("book_reader", "offline_script_mp3", "cartoon_talking", "auto_detect_script_mp3",
+        val ids = listOf("book_reader", "cartoon_talking", "auto_detect_script_mp3",
             "hindi_script_mp3", "pro_urdu_mp3", "male_female_mp3")
         val item = sections[index]
         AlertDialog.Builder(this)
