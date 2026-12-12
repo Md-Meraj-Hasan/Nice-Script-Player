@@ -540,15 +540,31 @@ Language detection aur voice assignment Python script ke current rules par based
         voiceCard.addView(test, LinearLayout.LayoutParams(-2, dp(40)))
         page.addView(voiceCard, LinearLayout.LayoutParams(-1, dp(66)))
 
-        page.addView(TextView(this).apply {
-            text = "NICE SCRIPT PLAYER  •  YOUR CREATIVE WORKSPACE"
-            textSize = 9f
-            letterSpacing = 0.07f
+        val footerPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = rounded(0xFF102B3D.toInt(), 16f, 0xFF24576A.toInt())
+        }
+        footerPanel.addView(TextView(this).apply {
+            text = "YOUR WORDS. YOUR VOICE. YOUR STORIES."
+            textSize = 11f
+            letterSpacing = 0.08f
             gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(0xFF91A9C4.toInt())
-            setPadding(0, dp(9), 0, dp(2))
-        }, LinearLayout.LayoutParams(-1, -2))
+            setTextColor(0xFFB9F5E9.toInt())
+        })
+        footerPanel.addView(TextView(this).apply {
+            text = "NICE SCRIPT PLAYER"
+            textSize = 9f
+            letterSpacing = 0.18f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF8FAFC2.toInt())
+            setPadding(0, dp(5), 0, 0)
+        })
+        page.addView(footerPanel, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(8)
+        })
 
         setContentView(page)
     }
