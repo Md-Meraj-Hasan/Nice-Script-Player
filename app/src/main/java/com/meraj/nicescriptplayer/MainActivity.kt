@@ -671,7 +671,7 @@ Language detection aur voice assignment Python script ke current rules par based
                     val workspace = File(filesDir, "script-work/piper-preview")
                     workspace.deleteRecursively()
                     workspace.mkdirs()
-                    copyFromDocumentTree(assetsDoc, workspace)
+                    copyFromDocumentTree(assetsDoc, File(workspace, "assets"))
                     copyBundledAssetsIfMissing(workspace)
                     val voices = File(workspace, "assets/voices")
                     val model = voices.listFiles()?.firstOrNull { it.isFile && it.name.endsWith(".onnx", true) }
@@ -833,7 +833,7 @@ private fun refreshFolderStatus() {
                 workspace.deleteRecursively()
                 workspace.mkdirs()
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
-                copyFromDocumentTree(assetsDoc, workspace)
+                copyFromDocumentTree(assetsDoc, File(workspace, "assets"))
                 val bundledAssetCount = copyBundledAssetsIfMissing(workspace)
                 appendTerminal("[BUILT-IN ASSETS] Added $bundledAssetCount missing APK asset(s); external files kept when present.\n")
                 assetsDir.mkdirs()
