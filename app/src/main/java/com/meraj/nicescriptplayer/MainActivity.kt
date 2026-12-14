@@ -762,14 +762,18 @@ Language detection aur voice assignment Python script ke current rules par based
         val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         try {
             contentResolver.takePersistableUriPermission(parentUri, flags)
-            val selected = DocumentFile.fromTreeUri(this, parentUri)
+            val selectedDownload = DocumentFile.fromTreeUri(this, parentUri)
                 ?: throw IllegalStateException("Selected folder cannot be opened.")
-            if (!selected.name.equals("Nice Script Player", ignoreCase = true)) {
-                throw IllegalStateException("Please select: Internal storage/Download/Nice Script Player")
+            if (!selectedDownload.name.equals("Download", ignoreCase = true) &&
+                !selectedDownload.name.equals("Downloads", ignoreCase = true)) {
+                throw IllegalStateException("Please select only the Download folder from Internal Storage.")
             }
-            val assetsFolder = findOrCreateChildDirectory(selected, "assets")
-            findOrCreateChildDirectory(selected, "outputs")
+            // Create the app's folder structure automatically inside Download.
+            val appRoot = findOrCreateChildDirectory(selectedDownload, "Nice Script Player")
+            val assetsFolder = findOrCreateChildDirectory(appRoot, "assets")
+            findOrCreateChildDirectory(appRoot, "outputs")
             if (!assetsFolder.isDirectory) throw IllegalStateException("Assets folder could not be created.")
+            // Keep the granted Download tree URI; appRoot is resolved beneath it.
             prefs.edit().putString("assets_tree_uri", parentUri.toString()).apply()
             refreshFolderStatus()
             android.widget.Toast.makeText(this, "Connected: Download/Nice Script Player/assets", android.widget.Toast.LENGTH_LONG).show()
@@ -790,7 +794,16 @@ Language detection aur voice assignment Python script ke current rules par based
 
     private fun resolveConnectedRoot(): DocumentFile? {
         val saved = prefs.getString("assets_tree_uri", null) ?: return null
-        return try { DocumentFile.fromTreeUri(this, Uri.parse(saved)) } catch (_: Exception) { null }
+        return try {
+            val grantedFolder = DocumentFile.fromTreeUri(this, Uri.parse(saved)) ?: return null
+            // New installs grant Download; older installs may already have granted
+            // the Nice Script Player folder itself. Support both without moving data.
+            if (grantedFolder.name.equals("Nice Script Player", ignoreCase = true)) {
+                grantedFolder
+            } else {
+                grantedFolder.findFile("Nice Script Player")?.takeIf { it.isDirectory }
+            }
+        } catch (_: Exception) { null }
     }
 
     private fun resolveConnectedAssets(create: Boolean = false): DocumentFile? {
