@@ -328,6 +328,14 @@ Language detection aur voice assignment Python script ke current rules par based
         super.onCreate(savedInstanceState)
         buildScreen()
         refreshFolderStatus()
+
+        // First launch (or when the saved folder permission is no longer valid):
+        // immediately ask the user to grant access to Download/Nice Script Player.
+        window.decorView.post {
+            if (resolveConnectedRoot() == null || resolveConnectedAssets(false) == null) {
+                openFolderPicker()
+            }
+        }
     }
 
     private fun buildScreen() {
