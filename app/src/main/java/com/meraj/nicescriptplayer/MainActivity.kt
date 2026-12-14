@@ -836,19 +836,32 @@ private fun refreshFolderStatus() {
                 appendTerminal("[OK] Python runtime ready.\n")
                 setTerminalStage("Reading Assets")
                 ScriptProcessingService.update(applicationContext, "$title: Reading Assets…")
-                val treeUri = prefs.getString("assets_tree_uri", null) ?: error("Connect Assets folder first.")
-                val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri)) ?: error("Cannot open storage tree.")
-                val assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree else
-                    tree.findFile("Assets") ?: error("Assets folder missing.")
                 val workspace = File(filesDir, "script-work/$id")
                 workspace.deleteRecursively()
                 workspace.mkdirs()
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
-                appendTerminal("[ASSETS] Copying connected Assets folder…\n")
-                copyFromDocumentTree(assetsDoc, File(workspace, "assets")) { name ->
-                    appendTerminal("[ASSET] $name\n")
+
+                // External Assets are optional for scripts that only use online TTS.
+                // Do not block every script when the user has not connected a folder.
+                val treeUri = prefs.getString("assets_tree_uri", null)
+                if (treeUri.isNullOrBlank()) {
+                    appendTerminal("[ASSETS] No external folder connected; using APK-bundled assets.\n")
+                } else {
+                    try {
+                        val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri))
+                            ?: throw IllegalStateException("Saved storage folder cannot be opened.")
+                        val assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree else
+                            tree.findFile("Assets") ?: throw IllegalStateException("Assets folder missing in selected location.")
+                        appendTerminal("[ASSETS] Copying connected Assets folder…\n")
+                        copyFromDocumentTree(assetsDoc, File(workspace, "assets")) { name ->
+                            appendTerminal("[ASSET] $name\n")
+                        }
+                        appendTerminal("[ASSETS] External copy complete.\n")
+                    } catch (assetError: Exception) {
+                        appendTerminal("[ASSETS WARNING] ${assetError.message ?: assetError.javaClass.simpleName} External files unavailable; continuing with bundled assets.\n")
+                    }
                 }
-                appendTerminal("[ASSETS] Copy complete. Checking bundled files…\n")
+                appendTerminal("[ASSETS] Checking bundled files…\n")
                 val bundledAssetCount = copyBundledAssetsIfMissing(workspace)
                 appendTerminal("[BUILT-IN ASSETS] Added $bundledAssetCount missing APK asset(s); external files kept when present.\n")
                 assetsDir.mkdirs()
