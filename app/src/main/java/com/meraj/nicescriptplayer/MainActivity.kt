@@ -8,6 +8,9 @@ import android.content.ClipboardManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -329,13 +332,8 @@ Language detection aur voice assignment Python script ke current rules par based
         buildScreen()
         refreshFolderStatus()
 
-        // First launch (or when the saved folder permission is no longer valid):
-        // immediately ask the user to grant access to Download/Nice Script Player.
-        window.decorView.post {
-            if (resolveConnectedRoot() == null || resolveConnectedAssets(false) == null) {
-                openFolderPicker()
-            }
-        }
+        // Android 11+ blocks selecting Download itself through the folder picker.
+        window.decorView.post { requestStorageAccessIfNeeded() }
     }
 
     private fun buildScreen() {
@@ -737,6 +735,53 @@ Language detection aur voice assignment Python script ke current rules par based
         }
     }
 
+    private fun requestStorageAccessIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Environment.isExternalStorageManager()) {
+                ensureDownloadFolders()
+                refreshFolderStatus()
+                return
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Allow storage access")
+                .setMessage("Download ke andar assets aur outputs folders khud banane ke liye All files access permission zaroori hai. ALLOW dabayein, phir Settings mein Nice Script Player ko ON karein.")
+                .setNegativeButton("LATER", null)
+                .setPositiveButton("ALLOW") { _, _ ->
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                            data = Uri.parse("package:$packageName")
+                        })
+                    } catch (_: Exception) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }
+                .show()
+        } else if (resolveConnectedRoot() == null || resolveConnectedAssets(false) == null) {
+            openFolderPicker()
+        }
+    }
+
+    private fun ensureDownloadFolders(): File {
+        val appRoot = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Nice Script Player")
+        val assets = File(appRoot, "assets")
+        val outputs = File(appRoot, "outputs")
+        if (!assets.exists() && !assets.mkdirs()) throw IllegalStateException("Cannot create assets folder in Downloads.")
+        if (!outputs.exists() && !outputs.mkdirs()) throw IllegalStateException("Cannot create outputs folder in Downloads.")
+        return appRoot
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
+            try {
+                ensureDownloadFolders()
+                refreshFolderStatus()
+            } catch (e: Exception) {
+                folderStatus.text = "Storage setup failed: ${e.message}"
+            }
+        }
+    }
+
     private fun openFolderPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
@@ -793,16 +838,14 @@ Language detection aur voice assignment Python script ke current rules par based
     }
 
     private fun resolveConnectedRoot(): DocumentFile? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
+            return try { DocumentFile.fromFile(ensureDownloadFolders()) } catch (_: Exception) { null }
+        }
         val saved = prefs.getString("assets_tree_uri", null) ?: return null
         return try {
             val grantedFolder = DocumentFile.fromTreeUri(this, Uri.parse(saved)) ?: return null
-            // New installs grant Download; older installs may already have granted
-            // the Nice Script Player folder itself. Support both without moving data.
-            if (grantedFolder.name.equals("Nice Script Player", ignoreCase = true)) {
-                grantedFolder
-            } else {
-                grantedFolder.findFile("Nice Script Player")?.takeIf { it.isDirectory }
-            }
+            if (grantedFolder.name.equals("Nice Script Player", ignoreCase = true)) grantedFolder
+            else grantedFolder.findFile("Nice Script Player")?.takeIf { it.isDirectory }
         } catch (_: Exception) { null }
     }
 
