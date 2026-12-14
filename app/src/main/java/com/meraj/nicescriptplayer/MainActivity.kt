@@ -869,6 +869,21 @@ private fun refreshFolderStatus() {
                 appendTerminal("[BUILT-IN ASSETS] Added $bundledAssetCount missing APK asset(s); external files kept when present.\n")
                 assetsDir.mkdirs()
                 prepareBackgroundMusic(workspace)
+                // Ask before generation so the selected track replaces the default
+                // BGM source; never layer a second track onto an already-mixed output.
+                setTerminalStage("Choose background music or keep default")
+                val selectedMusicUri = requestBackgroundMusic()
+                if (selectedMusicUri != null) {
+                    val selectedMusic = copySelectedBackgroundMusic(selectedMusicUri, workspace)
+                    val bgmDir = File(workspace, "assets/bgm").apply { mkdirs() }
+                    listOf("bg_music.mp3", "my_music.mp3").forEach { alias ->
+                        File(bgmDir, alias).delete()
+                        selectedMusic.copyTo(File(bgmDir, alias), overwrite = true)
+                    }
+                    appendTerminal("[BGM] Selected track will replace the default background music.\\n")
+                } else {
+                    appendTerminal("[BGM] Using default background music, if available.\\n")
+                }
                 setTerminalStage("Starting script")
                 ScriptProcessingService.update(applicationContext, "$title: Starting script…")
                 appendTerminal("[PYTHON] Calling $id.main()…\n")
@@ -889,29 +904,6 @@ private fun refreshFolderStatus() {
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
                 val outputDir = File(workspace, "outputs")
                 val savedMedia = arrayListOf<Pair<String, Uri>>()
-                if (result.optBoolean("success") && outputs.length() > 0 && outputDir.exists()) {
-                    setTerminalStage("Choose background music or skip")
-                    val musicUri = requestBackgroundMusic()
-                    if (musicUri != null) {
-                        val musicFile = copySelectedBackgroundMusic(musicUri, workspace)
-                        val mediaToMix = outputDir.listFiles()?.filter {
-                            it.isFile && (it.extension.equals("mp3", true) || it.extension.equals("mp4", true))
-                        }.orEmpty()
-                        mediaToMix.forEach { media ->
-                            ScriptProcessingService.update(applicationContext, "$title: Adding background music to ${media.name}…")
-                            appendTerminal("[BGM] Mixing selected music with ${media.name}…\\n")
-                            val mixed = File(media.parentFile, media.nameWithoutExtension + "_with_music." + media.extension)
-                            if (mixBackgroundMusic(media, musicFile, mixed)) {
-                                appendTerminal("[BGM] Created ${mixed.name}\\n")
-                            } else {
-                                mixed.delete()
-                                appendTerminal("[BGM WARNING] Could not mix music into ${media.name}; original output kept.\\n")
-                            }
-                        }
-                    } else {
-                        appendTerminal("[BGM] Skipped. Original script output will be saved.\\n")
-                    }
-                }
                 if (result.optBoolean("success") && outputDir.exists()) {
                     setTerminalStage("Saving output files")
                     ScriptProcessingService.update(applicationContext, "$title: Saving output files…")
