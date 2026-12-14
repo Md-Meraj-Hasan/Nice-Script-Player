@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private var player: MediaPlayer? = null
     private var terminalDialog: AlertDialog? = null
     private var terminalText: TextView? = null
+    private var terminalStatus: TextView? = null
     private var terminalScroll: ScrollView? = null
     private val sections = listOf(
         "Book Reader" to "book_read1.py",
@@ -829,8 +830,11 @@ private fun refreshFolderStatus() {
         Thread {
             var processingSuccess = false
             try {
-                ScriptProcessingService.update(applicationContext, "$title: Preparing runtime…")
+                setTerminalStage("Preparing Python runtime")
+                ScriptProcessingService.update(applicationContext, "$title: Preparing Python runtime…")
                 ensurePythonRuntime()
+                appendTerminal("[OK] Python runtime ready.\n")
+                setTerminalStage("Reading Assets")
                 ScriptProcessingService.update(applicationContext, "$title: Reading Assets…")
                 val treeUri = prefs.getString("assets_tree_uri", null) ?: error("Connect Assets folder first.")
                 val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri)) ?: error("Cannot open storage tree.")
@@ -840,12 +844,19 @@ private fun refreshFolderStatus() {
                 workspace.deleteRecursively()
                 workspace.mkdirs()
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
-                copyFromDocumentTree(assetsDoc, File(workspace, "assets"))
+                appendTerminal("[ASSETS] Copying connected Assets folder…\n")
+                copyFromDocumentTree(assetsDoc, File(workspace, "assets")) { name ->
+                    appendTerminal("[ASSET] $name\n")
+                }
+                appendTerminal("[ASSETS] Copy complete. Checking bundled files…\n")
                 val bundledAssetCount = copyBundledAssetsIfMissing(workspace)
                 appendTerminal("[BUILT-IN ASSETS] Added $bundledAssetCount missing APK asset(s); external files kept when present.\n")
                 assetsDir.mkdirs()
                 prepareBackgroundMusic(workspace)
-                ScriptProcessingService.update(applicationContext, "$title: Generating audio…")
+                setTerminalStage("Starting script")
+                ScriptProcessingService.update(applicationContext, "$title: Starting script…")
+                appendTerminal("[PYTHON] Calling $id.main()…\n")
+                setTerminalStage("Generating output")
                 val result = JSONObject(Python.getInstance().getModule("script_runner")
                     .callAttr("run_script", id, inputs, workspace.absolutePath,
                         AndroidInputBridge(this, workspace, {
@@ -857,11 +868,13 @@ private fun refreshFolderStatus() {
                             startActivityForResult(picker, txtFilePicker)
                         }, { chunk -> appendTerminal(chunk) }).also { activeInputBridge = it }).toString())
                 activeInputBridge = null
+                appendTerminal("[PYTHON] Script returned. Processing result…\n")
                 processingSuccess = result.optBoolean("success")
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
                 val outputDir = File(workspace, "outputs")
                 val savedMedia = arrayListOf<Pair<String, Uri>>()
                 if (result.optBoolean("success") && outputs.length() > 0 && outputDir.exists()) {
+                    setTerminalStage("Choose background music or skip")
                     val musicUri = requestBackgroundMusic()
                     if (musicUri != null) {
                         val musicFile = copySelectedBackgroundMusic(musicUri, workspace)
@@ -884,6 +897,7 @@ private fun refreshFolderStatus() {
                     }
                 }
                 if (result.optBoolean("success") && outputDir.exists()) {
+                    setTerminalStage("Saving output files")
                     ScriptProcessingService.update(applicationContext, "$title: Saving output files…")
                     val target = assetsDoc.findFile("outputs")?.takeIf { it.isDirectory }
                         ?: assetsDoc.createDirectory("outputs") ?: error("Cannot create Assets/outputs")
@@ -907,6 +921,7 @@ private fun refreshFolderStatus() {
                 }
                 runOnUiThread {
                     folderStatus.text = "$title: " + if (result.optBoolean("success")) "Finished" else "Failed"
+                    terminalStatus?.text = if (result.optBoolean("success")) "● COMPLETED" else "● FAILED"
                     if (result.optBoolean("success") && savedMedia.isNotEmpty()) {
                         showMediaOutputsDialog("$title Complete", savedMedia, message)
                     } else {
@@ -916,6 +931,8 @@ private fun refreshFolderStatus() {
             } catch (e: Exception) {
                 runOnUiThread {
                     folderStatus.text = "$title: Failed"
+                    terminalStatus?.text = "● FAILED"
+                    appendTerminal("[FATAL] ${e.stackTraceToString()}\n")
                     showCopyableLog("$title Error", e.stackTraceToString())
                 }
             } finally {
@@ -1122,13 +1139,13 @@ private fun refreshFolderStatus() {
         header.addView(hide, LinearLayout.LayoutParams(-2, dp(42)))
         screen.addView(header)
 
-        val status = TextView(this).apply {
+        terminalStatus = TextView(this).apply {
             text = "● RUNNING  |  Preparing…"
             textSize = 12f
             setTextColor(0xFF7CFC9A.toInt())
             setPadding(0, dp(12), 0, dp(10))
         }
-        screen.addView(status)
+        screen.addView(terminalStatus)
 
         terminalText = TextView(this).apply {
             text = "Nice Script Player Terminal\n> Initializing…\n"
@@ -1165,6 +1182,11 @@ private fun refreshFolderStatus() {
             }
         }
         terminalDialog?.show()
+    }
+
+    private fun setTerminalStage(stage: String) {
+        runOnUiThread { terminalStatus?.text = "● RUNNING  |  $stage" }
+        appendTerminal("\n[$stage]\n")
     }
 
     private fun appendTerminal(text: String) {
@@ -1266,13 +1288,23 @@ private fun refreshFolderStatus() {
         return (assets.list("") ?: emptyArray()).sumOf { copyPath(it) }
     }
 
-    private fun copyFromDocumentTree(source: DocumentFile, destination: File) {
+    private fun copyFromDocumentTree(
+        source: DocumentFile,
+        destination: File,
+        onFileCopied: (String) -> Unit = {}
+    ) {
         destination.mkdirs()
         source.listFiles().forEach { child ->
             val name = child.name ?: return@forEach
-            if (child.isDirectory) copyFromDocumentTree(child, File(destination, name))
-            else if (child.isFile) contentResolver.openInputStream(child.uri)?.use { input ->
-                FileOutputStream(File(destination, name)).use { output -> input.copyTo(output) }
+            if (child.isDirectory) {
+                onFileCopied("Folder: $name/")
+                copyFromDocumentTree(child, File(destination, name), onFileCopied)
+            } else if (child.isFile) {
+                contentResolver.openInputStream(child.uri)?.use { input ->
+                    val target = File(destination, name)
+                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                    onFileCopied("$name (${target.length() / 1024} KB)")
+                }
             }
         }
     }
