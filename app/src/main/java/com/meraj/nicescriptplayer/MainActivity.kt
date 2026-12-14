@@ -1136,7 +1136,26 @@ private fun refreshFolderStatus() {
             setPadding(dp(12), 0, dp(12), 0)
             setOnClickListener { terminalDialog?.dismiss() }
         }
-        header.addView(hide, LinearLayout.LayoutParams(-2, dp(42)))
+        header.addView(hide, LinearLayout.LayoutParams(-2, dp(42)).apply {
+            marginEnd = dp(6)
+        })
+        val close = Button(this).apply {
+            text = "CLOSE  ✕"
+            isAllCaps = false
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFFFFFFF.toInt())
+            background = rounded(0xFF9B3F50.toInt(), 12f)
+            setPadding(dp(10), 0, dp(10), 0)
+            setOnClickListener {
+                terminalDialog?.dismiss()
+                terminalDialog = null
+                terminalText = null
+                terminalStatus = null
+                terminalScroll = null
+            }
+        }
+        header.addView(close, LinearLayout.LayoutParams(-2, dp(42)))
         screen.addView(header)
 
         terminalStatus = TextView(this).apply {
