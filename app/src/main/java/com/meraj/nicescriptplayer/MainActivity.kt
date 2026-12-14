@@ -666,8 +666,8 @@ Language detection aur voice assignment Python script ke current rules par based
                         ?: throw IllegalStateException("Connect the Assets folder first.")
                     val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri))
                         ?: throw IllegalStateException("Cannot open selected storage folder.")
-                    val assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree
-                        else tree.findFile("Assets") ?: throw IllegalStateException("Assets folder not found.")
+                    val assetsDoc = resolveConnectedAssets(false)
+                        ?: throw IllegalStateException("Download/Nice Script Player/assets folder not found.")
                     val workspace = File(filesDir, "script-work/piper-preview")
                     workspace.deleteRecursively()
                     workspace.mkdirs()
@@ -755,31 +755,49 @@ Language detection aur voice assignment Python script ke current rules par based
         try {
             contentResolver.takePersistableUriPermission(parentUri, flags)
             val selected = DocumentFile.fromTreeUri(this, parentUri)
-                ?: throw IllegalStateException("Selected folder cannot be opened")
-            val assetsFolder = if (selected.name.equals("Assets", ignoreCase = true)) {
-                selected
-            } else {
-                selected.findFile("Assets")?.takeIf { it.isDirectory }
-                    ?: selected.createDirectory("Assets")
-                    ?: throw IllegalStateException("Could not create Assets folder in selected location")
+                ?: throw IllegalStateException("Selected folder cannot be opened.")
+            if (!selected.name.equals("Nice Script Player", ignoreCase = true)) {
+                throw IllegalStateException("Please select: Internal storage/Download/Nice Script Player")
             }
-            prefs.edit()
-                .putString("assets_tree_uri", parentUri.toString())
-                .putBoolean("assets_is_root", selected.name.equals("Assets", ignoreCase = true))
-                .apply()
+            val assetsFolder = findOrCreateChildDirectory(selected, "assets")
+            findOrCreateChildDirectory(selected, "outputs")
+            if (!assetsFolder.isDirectory) throw IllegalStateException("Assets folder could not be created.")
+            prefs.edit().putString("assets_tree_uri", parentUri.toString()).apply()
             refreshFolderStatus()
+            android.widget.Toast.makeText(this, "Connected: Download/Nice Script Player/assets", android.widget.Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
-            folderStatus.text = "Assets folder setup failed: ${e.message}"
+            folderStatus.text = "Storage connection failed: ${e.message}"
+            AlertDialog.Builder(this).setTitle("Storage connection failed")
+                .setMessage(e.message ?: "Unable to connect storage folder.")
+                .setPositiveButton("OK", null).show()
         }
     }
 
     
-private fun refreshFolderStatus() {
-        val saved = prefs.getString("assets_tree_uri", null)
-        val root = saved?.let { DocumentFile.fromTreeUri(this, Uri.parse(it)) }
-        val assets = root?.let { if (prefs.getBoolean("assets_is_root", false)) it else it.findFile("Assets") }
-        folderStatus.text = if (assets == null) "Assets folder: Not connected"
-            else "Assets folder: Connected: ${assets.name}"
+    private fun findOrCreateChildDirectory(parent: DocumentFile, name: String): DocumentFile {
+        return parent.findFile(name)?.takeIf { it.isDirectory }
+            ?: parent.createDirectory(name)
+            ?: throw IllegalStateException("Cannot create folder: $name")
+    }
+
+    private fun resolveConnectedRoot(): DocumentFile? {
+        val saved = prefs.getString("assets_tree_uri", null) ?: return null
+        return try { DocumentFile.fromTreeUri(this, Uri.parse(saved)) } catch (_: Exception) { null }
+    }
+
+    private fun resolveConnectedAssets(create: Boolean = false): DocumentFile? {
+        val root = resolveConnectedRoot() ?: return null
+        // Prefer the requested lowercase folder; accept the old uppercase folder for existing installs.
+        val lower = root.findFile("assets")?.takeIf { it.isDirectory }
+        val legacy = root.findFile("Assets")?.takeIf { it.isDirectory }
+        return lower ?: legacy ?: if (create) findOrCreateChildDirectory(root, "assets") else null
+    }
+
+    private fun refreshFolderStatus() {
+        val root = resolveConnectedRoot()
+        val assets = resolveConnectedAssets(false)
+        folderStatus.text = if (root == null || assets == null) "Storage folder: Not connected"
+            else "Storage: Download/Nice Script Player/assets"
     }
 
     private fun showManualGuide() {
@@ -853,8 +871,8 @@ private fun refreshFolderStatus() {
                     try {
                         val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri))
                             ?: throw IllegalStateException("Saved storage folder cannot be opened.")
-                        assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree else
-                            tree.findFile("Assets") ?: throw IllegalStateException("Assets folder missing in selected location.")
+                        assetsDoc = resolveConnectedAssets(false)
+                            ?: throw IllegalStateException("Download/Nice Script Player/assets folder missing.")
                         appendTerminal("[ASSETS] Copying connected Assets folder…\n")
                         copyFromDocumentTree(assetsDoc!!, File(workspace, "assets")) { name ->
                             appendTerminal("[ASSET] $name\n")
@@ -910,8 +928,8 @@ private fun refreshFolderStatus() {
                     ScriptProcessingService.update(applicationContext, "$title: Saving output files…")
                     val externalAssets = assetsDoc
                     if (externalAssets != null) {
-                        val target = externalAssets.findFile("outputs")?.takeIf { it.isDirectory }
-                            ?: externalAssets.createDirectory("outputs") ?: error("Cannot create Assets/outputs")
+                        val connectedRoot = resolveConnectedRoot() ?: error("Connected Nice Script Player folder is no longer accessible.")
+                        val target = findOrCreateChildDirectory(connectedRoot, "outputs")
                         outputDir.listFiles()?.filter { it.isFile }?.forEach { file ->
                             target.findFile(file.name)?.delete()
                             val mime = mediaMimeType(file.name)
@@ -921,7 +939,7 @@ private fun refreshFolderStatus() {
                             } ?: error("Cannot write ${file.name}")
                             savedMedia.add(file.name to doc.uri)
                         }
-                        appendTerminal("[SAVE] Output files copied to connected Assets/outputs.\\n")
+                        appendTerminal("[SAVE] Output files copied to Download/Nice Script Player/outputs.\\n")
                     } else {
                         // Keep generated files safely in app-private storage when no SAF folder is connected.
                         appendTerminal("[SAVE] No external Assets folder connected. Files kept in app storage: ${outputDir.absolutePath}\\n")
