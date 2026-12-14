@@ -198,9 +198,9 @@ def main():
 
     if bgm.exists():
         cmd = [
-            "ffmpeg", "-y", "-i", str(raw_voice), "-i", str(bgm),
+            "ffmpeg", "-y", "-i", str(raw_voice), "-stream_loop", "-1", "-i", str(bgm),
             "-filter_complex",
-            f"[0:a]{voice_fx}[v];[1:a]aloop=loop=-1:size=2e+09,volume=0.18[bg];[v][bg]amix=inputs=2:duration=first:dropout_transition=0[out]",
+            f"[0:a]{voice_fx}[v];[1:a]volume=0.18[bg];[v][bg]amix=inputs=2:duration=first:dropout_transition=0[out]",
             "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(out_path)
         ]
     else:
