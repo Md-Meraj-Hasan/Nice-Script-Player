@@ -1006,7 +1006,7 @@ private fun refreshFolderStatus() {
         "'" + file.absolutePath.replace("'", "'\\''") + "'"
 
     private fun normalizeBackgroundMusicToMp3(source: File, workspace: File): File {
-        val output = File(workspace, "selected_bgm/selected_background_music.mp3")
+        val output = File(workspace, "selected_bgm/normalized_background_music.mp3")
         output.parentFile?.mkdirs()
         output.delete()
         val command = "-y -i ${ffmpegQuote(source)} -vn -c:a libmp3lame -q:a 2 -ar 44100 -ac 2 ${ffmpegQuote(output)}"
