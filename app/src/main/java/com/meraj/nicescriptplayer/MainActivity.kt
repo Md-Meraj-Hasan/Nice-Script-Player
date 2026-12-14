@@ -20,9 +20,13 @@ import android.widget.TextView
 import androidx.documentfile.provider.DocumentFile
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,6 +36,9 @@ class MainActivity : Activity() {
     private lateinit var ttsStatus: TextView
     private val folderPicker = 7101
     private val txtFilePicker = 7102
+    private val bgmFilePicker = 7103
+    @Volatile private var selectedBgmUri: Uri? = null
+    @Volatile private var bgmPickerLatch: CountDownLatch? = null
     private var activeInputBridge: AndroidInputBridge? = null
     private var player: MediaPlayer? = null
     private var terminalDialog: AlertDialog? = null
@@ -735,6 +742,12 @@ Language detection aur voice assignment Python script ke current rules par based
             activeInputBridge?.onTxtFilePicked(if (resultCode == RESULT_OK) data?.data else null)
             return
         }
+        if (requestCode == bgmFilePicker) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            selectedBgmUri = uri
+            bgmPickerLatch?.countDown()
+            return
+        }
         if (requestCode != folderPicker || resultCode != RESULT_OK) return
         val parentUri: Uri = data?.data ?: return
         val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -848,6 +861,28 @@ private fun refreshFolderStatus() {
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
                 val outputDir = File(workspace, "outputs")
                 val savedMedia = arrayListOf<Pair<String, Uri>>()
+                if (result.optBoolean("success") && outputs.length() > 0 && outputDir.exists()) {
+                    val musicUri = requestBackgroundMusic()
+                    if (musicUri != null) {
+                        val musicFile = copySelectedBackgroundMusic(musicUri, workspace)
+                        val mediaToMix = outputDir.listFiles()?.filter {
+                            it.isFile && (it.extension.equals("mp3", true) || it.extension.equals("mp4", true))
+                        }.orEmpty()
+                        mediaToMix.forEach { media ->
+                            ScriptProcessingService.update(applicationContext, "$title: Adding background music to ${media.name}…")
+                            appendTerminal("[BGM] Mixing selected music with ${media.name}…\\n")
+                            val mixed = File(media.parentFile, media.nameWithoutExtension + "_with_music." + media.extension)
+                            if (mixBackgroundMusic(media, musicFile, mixed)) {
+                                appendTerminal("[BGM] Created ${mixed.name}\\n")
+                            } else {
+                                mixed.delete()
+                                appendTerminal("[BGM WARNING] Could not mix music into ${media.name}; original output kept.\\n")
+                            }
+                        }
+                    } else {
+                        appendTerminal("[BGM] Skipped. Original script output will be saved.\\n")
+                    }
+                }
                 if (result.optBoolean("success") && outputDir.exists()) {
                     ScriptProcessingService.update(applicationContext, "$title: Saving output files…")
                     val target = assetsDoc.findFile("outputs")?.takeIf { it.isDirectory }
@@ -887,6 +922,78 @@ private fun refreshFolderStatus() {
                 ScriptProcessingService.finish(applicationContext, processingSuccess)
             }
         }.start()
+    }
+
+    /**
+     * After a script succeeds, let the user optionally pick a soundtrack.
+     * The worker waits while Android shows the document picker on the UI thread.
+     */
+    private fun requestBackgroundMusic(): Uri? {
+        val latch = CountDownLatch(1)
+        selectedBgmUri = null
+        bgmPickerLatch = latch
+        runOnUiThread {
+            AlertDialog.Builder(this)
+                .setTitle("Add Background Music?")
+                .setMessage("Choose an audio file to mix with the generated MP3/video, or skip this step.")
+                .setNegativeButton("SKIP") { _, _ -> latch.countDown() }
+                .setPositiveButton("CHOOSE MUSIC") { _, _ ->
+                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "audio/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    }
+                    startActivityForResult(picker, bgmFilePicker)
+                }
+                .setOnCancelListener { latch.countDown() }
+                .show()
+        }
+        latch.await(10, TimeUnit.MINUTES)
+        bgmPickerLatch = null
+        return selectedBgmUri
+    }
+
+    private fun copySelectedBackgroundMusic(uri: Uri, workspace: File): File {
+        val folder = File(workspace, "selected_bgm").apply { mkdirs() }
+        val displayName = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: "background_music.mp3"
+        val extension = displayName.substringAfterLast('.', "mp3").lowercase()
+            .filter { it.isLetterOrDigit() }.ifBlank { "mp3" }
+        val target = File(folder, "selected_background_music.$extension")
+        contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(target).use { output -> input.copyTo(output) }
+        } ?: error("Cannot read the selected background music file.")
+        if (!target.isFile || target.length() == 0L) error("Selected background music file is empty.")
+        return target
+    }
+
+    private fun ffmpegQuote(file: File): String =
+        "'" + file.absolutePath.replace("'", "'\\''") + "'"
+
+    /**
+     * Mixes the chosen track quietly under the original narration.
+     * Original generated file is preserved; the mixed copy gets _with_music suffix.
+     */
+    private fun mixBackgroundMusic(source: File, music: File, destination: File): Boolean {
+        val audioFilter = "[0:a]volume=1.0[voice];[1:a]volume=0.18[music];[voice][music]amix=inputs=2:duration=first:dropout_transition=2[mixed]"
+        val command = if (source.extension.equals("mp4", true)) {
+            "-y -i ${ffmpegQuote(source)} -stream_loop -1 -i ${ffmpegQuote(music)} " +
+                "-filter_complex \"$audioFilter\" -map 0:v:0 -map \"[mixed]\" " +
+                "-c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart ${ffmpegQuote(destination)}"
+        } else {
+            "-y -i ${ffmpegQuote(source)} -stream_loop -1 -i ${ffmpegQuote(music)} " +
+                "-filter_complex \"$audioFilter\" -map \"[mixed]\" -c:a libmp3lame -q:a 2 " +
+                "-shortest ${ffmpegQuote(destination)}"
+        }
+        return try {
+            val session = FFmpegKit.execute(command)
+            ReturnCode.isSuccess(session.returnCode) && destination.isFile && destination.length() > 0L
+        } catch (error: Exception) {
+            appendTerminal("[BGM ERROR] ${error.message ?: error.javaClass.simpleName}\\n")
+            false
+        }
     }
 
     private fun mediaMimeType(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
