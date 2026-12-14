@@ -874,13 +874,14 @@ private fun refreshFolderStatus() {
                 setTerminalStage("Choose background music or keep default")
                 val selectedMusicUri = requestBackgroundMusic()
                 if (selectedMusicUri != null) {
-                    val selectedMusic = copySelectedBackgroundMusic(selectedMusicUri, workspace)
+                    val selectedMusicSource = copySelectedBackgroundMusic(selectedMusicUri, workspace)
+                    val selectedMusic = normalizeBackgroundMusicToMp3(selectedMusicSource, workspace)
                     val bgmDir = File(workspace, "assets/bgm").apply { mkdirs() }
                     listOf("bg_music.mp3", "my_music.mp3").forEach { alias ->
                         File(bgmDir, alias).delete()
                         selectedMusic.copyTo(File(bgmDir, alias), overwrite = true)
                     }
-                    appendTerminal("[BGM] Selected track will replace the default background music.\\n")
+                    appendTerminal("[BGM] Selected track converted to MP3 and applied to both script music names. It will loop for the full script.\\n")
                 } else {
                     appendTerminal("[BGM] Using default background music, if available.\\n")
                 }
@@ -967,7 +968,7 @@ private fun refreshFolderStatus() {
         runOnUiThread {
             AlertDialog.Builder(this)
                 .setTitle("Add Background Music?")
-                .setMessage("Choose an audio file to mix with the generated MP3/video, or skip this step.")
+                .setMessage("Choose one background track for this script. It replaces the default music and repeats throughout the complete script. Tap SKIP to use the bundled default track.")
                 .setNegativeButton("SKIP") { _, _ -> latch.countDown() }
                 .setPositiveButton("CHOOSE MUSIC") { _, _ ->
                     val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -1003,6 +1004,18 @@ private fun refreshFolderStatus() {
 
     private fun ffmpegQuote(file: File): String =
         "'" + file.absolutePath.replace("'", "'\\''") + "'"
+
+    private fun normalizeBackgroundMusicToMp3(source: File, workspace: File): File {
+        val output = File(workspace, "selected_bgm/selected_background_music.mp3")
+        output.parentFile?.mkdirs()
+        output.delete()
+        val command = "-y -i ${ffmpegQuote(source)} -vn -c:a libmp3lame -q:a 2 -ar 44100 -ac 2 ${ffmpegQuote(output)}"
+        val session = FFmpegKit.execute(command)
+        if (!ReturnCode.isSuccess(session.returnCode) || !output.isFile || output.length() <= 0L) {
+            throw IllegalStateException("Selected background music could not be converted to MP3.")
+        }
+        return output
+    }
 
     /**
      * Mixes the chosen track quietly under the original narration.
