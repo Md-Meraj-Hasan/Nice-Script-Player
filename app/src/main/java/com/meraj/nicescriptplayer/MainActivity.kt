@@ -829,6 +829,9 @@ private fun refreshFolderStatus() {
         }
         Thread {
             var processingSuccess = false
+            // Keep the selected SAF Assets folder available through the save stage.
+            // Null means no external Assets folder is connected.
+            var assetsDoc: DocumentFile? = null
             try {
                 setTerminalStage("Preparing Python runtime")
                 ScriptProcessingService.update(applicationContext, "$title: Preparing Python runtime…")
@@ -850,10 +853,10 @@ private fun refreshFolderStatus() {
                     try {
                         val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri))
                             ?: throw IllegalStateException("Saved storage folder cannot be opened.")
-                        val assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree else
+                        assetsDoc = if (prefs.getBoolean("assets_is_root", false)) tree else
                             tree.findFile("Assets") ?: throw IllegalStateException("Assets folder missing in selected location.")
                         appendTerminal("[ASSETS] Copying connected Assets folder…\n")
-                        copyFromDocumentTree(assetsDoc, File(workspace, "assets")) { name ->
+                        copyFromDocumentTree(assetsDoc!!, File(workspace, "assets")) { name ->
                             appendTerminal("[ASSET] $name\n")
                         }
                         appendTerminal("[ASSETS] External copy complete.\n")
@@ -912,16 +915,23 @@ private fun refreshFolderStatus() {
                 if (result.optBoolean("success") && outputDir.exists()) {
                     setTerminalStage("Saving output files")
                     ScriptProcessingService.update(applicationContext, "$title: Saving output files…")
-                    val target = assetsDoc.findFile("outputs")?.takeIf { it.isDirectory }
-                        ?: assetsDoc.createDirectory("outputs") ?: error("Cannot create Assets/outputs")
-                    outputDir.listFiles()?.filter { it.isFile }?.forEach { file ->
-                        target.findFile(file.name)?.delete()
-                        val mime = mediaMimeType(file.name)
-                        val doc = target.createFile(mime, file.name) ?: error("Cannot create ${file.name}")
-                        contentResolver.openOutputStream(doc.uri)?.use { out ->
-                            FileInputStream(file).use { it.copyTo(out) }
-                        } ?: error("Cannot write ${file.name}")
-                        savedMedia.add(file.name to doc.uri)
+                    val externalAssets = assetsDoc
+                    if (externalAssets != null) {
+                        val target = externalAssets.findFile("outputs")?.takeIf { it.isDirectory }
+                            ?: externalAssets.createDirectory("outputs") ?: error("Cannot create Assets/outputs")
+                        outputDir.listFiles()?.filter { it.isFile }?.forEach { file ->
+                            target.findFile(file.name)?.delete()
+                            val mime = mediaMimeType(file.name)
+                            val doc = target.createFile(mime, file.name) ?: error("Cannot create ${file.name}")
+                            contentResolver.openOutputStream(doc.uri)?.use { out ->
+                                FileInputStream(file).use { it.copyTo(out) }
+                            } ?: error("Cannot write ${file.name}")
+                            savedMedia.add(file.name to doc.uri)
+                        }
+                        appendTerminal("[SAVE] Output files copied to connected Assets/outputs.\\n")
+                    } else {
+                        // Keep generated files safely in app-private storage when no SAF folder is connected.
+                        appendTerminal("[SAVE] No external Assets folder connected. Files kept in app storage: ${outputDir.absolutePath}\\n")
                     }
                 }
                 val message = buildString {
