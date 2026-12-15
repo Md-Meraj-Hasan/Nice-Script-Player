@@ -167,11 +167,15 @@ def run_script(script_id, input_values_json, workspace, input_bridge=None):
     old_input = builtins.input
     old_cwd = Path.cwd()
     old_workspace = os.environ.get("NICE_SCRIPT_WORKDIR")
+    old_assets_bridge = getattr(builtins, "NICE_ASSETS_BRIDGE", None)
+    had_assets_bridge = hasattr(builtins, "NICE_ASSETS_BRIDGE")
     sys.path.insert(0, str(script_dir))
     try:
         os.environ["NICE_SCRIPT_WORKDIR"] = str(work_dir)
         os.chdir(work_dir)
         builtins.input = ui_input
+        if input_bridge is not None:
+            builtins.NICE_ASSETS_BRIDGE = input_bridge
 
         module_name = "_nice_android_" + str(script_id)
         spec = importlib.util.spec_from_file_location(module_name, script_dir / script_name)
@@ -204,6 +208,13 @@ def run_script(script_id, input_values_json, workspace, input_bridge=None):
         }, ensure_ascii=False)
     finally:
         builtins.input = old_input
+        if had_assets_bridge:
+            builtins.NICE_ASSETS_BRIDGE = old_assets_bridge
+        else:
+            try:
+                del builtins.NICE_ASSETS_BRIDGE
+            except AttributeError:
+                pass
         os.chdir(old_cwd)
         if old_workspace is None:
             os.environ.pop("NICE_SCRIPT_WORKDIR", None)
