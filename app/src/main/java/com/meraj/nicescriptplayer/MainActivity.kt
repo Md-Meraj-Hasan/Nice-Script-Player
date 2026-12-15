@@ -172,9 +172,9 @@ SETTINGS & ASSETS
 Hindi/Urdu language aur starting speaker select karein. Optional music: Assets/bgm/my_music.mp3.
 OUTPUT: MP4 video.""",
         """KYA BANATA HAI
-Auto Detect Script MP3 har non-empty line ki language khud pehchaan kar us line ka audio banata hai. TXT aur text-based PDF dono input ho sakte hain.
+Auto Detect Script MP3 har non-empty line ki language khud pehchaan kar us line ka audio banata hai. Sirf TXT input support hai.
 
-TXT/PDF KAISE LIKHEIN
+TXT KAISE LIKHEIN
 • Har line mein ek language ya ek clear sentence rakhein.
 • Hindi Devanagari mein, Urdu Urdu script mein, Arabic Arabic script mein aur English Roman letters mein likhein.
 • Is option mein { } braces lagane ki zaroorat nahi. Language automatic detect hoti hai.
@@ -188,7 +188,7 @@ CODE KE DETECTION RULES
 • Script ke current rule ke mutabiq Hindi aur Urdu lines Female voice, jabki Arabic aur English lines Male voice mapping use karti hain.
 
 ENGINE
-Online mode Edge TTS use karta hai. Offline mode ke liye har detected language ka matching Piper .onnx model aur .json config Assets/voices mein hona chahiye. Offline models missing hon to us language ki line generate nahi hogi.
+Sirf Online Edge TTS use hota hai. Internet connection zaroori hai.
 
 EXAMPLE
 आज मौसम बहुत अच्छा है।
@@ -208,7 +208,7 @@ TXT FILE KAISE LIKHEIN
 
 OPTIONS
 • Online: 8 Edge Hindi voice styles mein se select karein.
-• Offline: Assets/voices mein available Piper Hindi model select karein.
+• Sirf Online Edge TTS voices available hain.
 • Speed: 4 speed options.
 • Echo: 4 echo effects.
 • Background Music: Agar bg_music.mp3 Assets/bgm mein ho to 3 volume levels select kar sakte hain.
@@ -310,16 +310,16 @@ Braces ko exactly { aur } rakhein. Auto Detect tool mein braces ki zaroorat nahi
 5) KAUN SA TOOL KAB USE KAREIN?
 • Book Reader: ek selected narrator poori story ki har non-empty line padhta hai aur talking-character MP4 banata hai.
 • Cartoon Talking: har non-empty dialogue line par Male/Female alternate; character animation ke saath MP4.
-• Auto Detect Script MP3: har line ki Hindi/Urdu/Arabic/English language detect karke MP3; TXT/PDF aur Online/Offline.
+• Auto Detect Script MP3: har line ki Hindi/Urdu/Arabic/English language detect karke MP3; TXT input aur Online Edge TTS.
 • Hindi Script MP3: selected Hindi voice poori TXT file padhti hai; speed, echo aur optional music.
 • Pro Urdu MP3: ek selected Male/Female profile; {Arabic} ke andar Arabic voice, bahar Urdu voice.
-• Male Female MP3: har non-empty line par Male/Female alternate; TXT/PDF; {Arabic} se usi speaker profile ki Arabic voice.
+• Male Female MP3: har non-empty line par Male/Female alternate; TXT input; {Arabic} se usi speaker profile ki Arabic voice.
 
 6) LINE COUNT KA RULE
 Blank lines ignore hoti hain. Alternation wale tools (Cartoon Talking aur Male Female MP3) mein sirf non-empty lines count hoti hain. Speaker labels jaise MALE: ya FEMALE: likhne ki zaroorat nahi; app line order aur Start Voice setting se speaker decide karta hai.
 
-7) ONLINE / OFFLINE
-Online tools ko internet connection chahiye. Offline Piper tools ke liye required .onnx voice model aur matching .json config Assets/voices mein pehle se honi chahiye. Sirf Offline select karne se model download nahi hota.
+7) ONLINE TTS
+Sabhi TTS tools Edge TTS ke online voices use karte hain. Internet connection zaroori hai.
 
 8) OUTPUT
 Generated MP3/MP4 files app ke Outputs folder mein banti hain aur app unhe save/open karne ka option dikhata hai.
@@ -595,15 +595,6 @@ Language detection aur voice assignment Python script ke current rules par based
             minLines = 2
         }
         panel.addView(textInput)
-        panel.addView(TextView(this).apply { text = "Engine" })
-        val engineGroup = RadioGroup(this).apply {
-            orientation = RadioGroup.HORIZONTAL
-        }
-        val online = RadioButton(this).apply { text = "Online"; id = 1; isChecked = true }
-        val offline = RadioButton(this).apply { text = "Offline"; id = 2 }
-        engineGroup.addView(online)
-        engineGroup.addView(offline)
-        panel.addView(engineGroup)
         panel.addView(TextView(this).apply { text = "Online voice" })
         val voiceGroup = RadioGroup(this).apply {
             orientation = RadioGroup.HORIZONTAL
@@ -625,16 +616,14 @@ Language detection aur voice assignment Python script ke current rules par based
                             textInput.error = "Enter text first"
                             return@setOnClickListener
                         }
-                        val isOnline = engineGroup.checkedRadioButtonId == 1
                         val voice = if (voiceGroup.checkedRadioButtonId == 12) "asad" else "uzma"
                         dialog.dismiss()
-                        generateAndPlayTts(phrase, isOnline, voice)
+                        generateAndPlayTts(phrase, voice)
                     }
                 }
                 dialog.show()
             }
     }
-
 
     /**
      * Starts Chaquopy once and installs the FFmpeg subprocess adapter before
@@ -647,59 +636,21 @@ Language detection aur voice assignment Python script ke current rules par based
         Python.getInstance()
             .getModule("android_ffmpeg")
             .callAttr("install", AndroidFfmpegBridge())
-        Python.getInstance()
-            .getModule("android_piper")
-            .callAttr("install", AndroidPiperBridge(applicationContext))
     }
 
-    private fun generateAndPlayTts(phrase: String, online: Boolean, voice: String) {
-        ttsStatus.text = if (online) "Generating Online TTS ($voice)…" else "Generating Offline Piper TTS…"
+    private fun generateAndPlayTts(phrase: String, voice: String) {
+        ttsStatus.text = "Generating Online TTS ($voice)…"
         Thread {
             try {
-                val output = File(cacheDir, if (online) "tts_online.mp3" else "tts_piper.wav")
-                val playbackFile: File
-                if (online) {
-                    ensurePythonRuntime()
-                    val result = Python.getInstance().getModule("tts_service")
-                        .callAttr("synthesize_online", phrase, voice, output.absolutePath)
-                        .toBoolean()
-                    if (!result) throw IllegalStateException("Edge TTS did not create an audio file")
-                    playbackFile = output
-                } else {
-                    val treeUri = prefs.getString("assets_tree_uri", null)
-                        ?: throw IllegalStateException("Connect the Assets folder first.")
-                    val tree = DocumentFile.fromTreeUri(this, Uri.parse(treeUri))
-                        ?: throw IllegalStateException("Cannot open selected storage folder.")
-                    val assetsDoc = resolveConnectedAssets(false)
-                        ?: throw IllegalStateException("Download/Nice Script Player/assets folder not found.")
-                    val workspace = File(filesDir, "script-work/piper-preview")
-                    workspace.deleteRecursively()
-                    workspace.mkdirs()
-                    copyFromDocumentTree(assetsDoc, File(workspace, "assets"))
-                    copyBundledAssetsIfMissing(workspace)
-                    val voices = File(workspace, "assets/voices")
-                    val model = voices.listFiles()?.firstOrNull { it.isFile && it.name.endsWith(".onnx", true) }
-                        ?: throw IllegalStateException("No Piper .onnx model found. Put a model and its .json config in Assets/voices.")
-                    val config = File(model.absolutePath + ".json").takeIf { it.isFile }
-                        ?: File(model.parentFile, model.nameWithoutExtension + ".json")
-                    if (!config.isFile) throw IllegalStateException("Piper model config not found: ${config.name}")
-                    val piper = AndroidPiperBridge(applicationContext)
-                    if (!piper.synthesizeToFile(phrase, model.absolutePath, config.absolutePath,
-                            output.absolutePath, 1.0f, 0.667f, 0.8f)) {
-                        throw IllegalStateException(piper.getLastError())
-                    }
-                    val mp3 = File(cacheDir, "tts_piper.mp3")
-                    val args = JSONArray().put("-y").put("-i").put(output.absolutePath)
-                        .put("-codec:a").put("libmp3lame").put("-q:a").put("3").put(mp3.absolutePath)
-                    val converted = JSONObject(AndroidFfmpegBridge().executeJson(args.toString()))
-                    if (!converted.optBoolean("success") || !mp3.isFile || mp3.length() == 0L) {
-                        throw IllegalStateException("Piper audio was generated, but MP3 conversion failed: ${converted.optString("stderr")}")
-                    }
-                    playbackFile = mp3
-                }
+                val output = File(cacheDir, "tts_online.mp3")
+                ensurePythonRuntime()
+                val result = Python.getInstance().getModule("tts_service")
+                    .callAttr("synthesize_online", phrase, voice, output.absolutePath)
+                    .toBoolean()
+                if (!result) throw IllegalStateException("Edge TTS did not create an audio file")
                 runOnUiThread {
                     ttsStatus.text = "TTS generated successfully. Playing audio…"
-                    playAudio(playbackFile)
+                    playAudio(output)
                 }
             } catch (error: Exception) {
                 runOnUiThread {
