@@ -17,7 +17,6 @@ def install(bridge):
     _bridge = bridge
     if (
         getattr(subprocess.run, "_nice_script_player_wrapped", False)
-        or getattr(subprocess.run, "_nice_piper_wrapped", False)
     ):
         return
 
