@@ -1,5 +1,3 @@
 # Desktop/reference requirements; not yet packaged into Android.
 edge-tts
 Pillow
-pypdf
-piper-tts
