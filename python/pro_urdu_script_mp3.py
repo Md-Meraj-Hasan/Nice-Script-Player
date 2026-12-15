@@ -5,6 +5,8 @@ import hashlib
 import unicodedata
 import asyncio
 import subprocess
+import base64
+import builtins
 from pathlib import Path
 import edge_tts
 
@@ -107,32 +109,35 @@ def split_into_bracket_segments(text: str):
             
     return segments
 
-async def synthesize_edge(text: str, voice_code: str, rate: str, pitch: str, volume: str, out_path: str) -> bool:
-    # edge-tts 7.4.1 handles short WebSocket drops internally before audio
-    # starts. The outer retries below recover a whole segment if a transfer
-    # still fails or the resulting audio is incomplete.
+async def synthesize_edge(text: str, voice_code: str, rate: str, pitch: str, volume: str,
+                         cache_name: str, storage_bridge) -> bool:
+    # Stream every audio packet directly into the external SAF Assets folder.
+    # A chunk becomes reusable only after its output stream is closed and verified.
     retry_delays = [5, 12, 25]
     for attempt in range(len(retry_delays) + 1):
         try:
-            target = Path(out_path)
-            if target.exists():
-                target.unlink()
+            storage_bridge.beginProUrduSegment(cache_name)
             comm = edge_tts.Communicate(
                 text, voice_code, rate=rate, pitch=pitch, volume=volume,
                 connect_timeout=20, receive_timeout=120,
                 max_retries=3, retry_delay=1.0
             )
-            await asyncio.wait_for(comm.save(out_path), timeout=120)
-            if target.exists() and target.stat().st_size > 500:
+
+            async def stream_audio():
+                async for chunk in comm.stream():
+                    if chunk.get("type") == "audio" and chunk.get("data"):
+                        encoded = base64.b64encode(chunk["data"]).decode("ascii")
+                        storage_bridge.appendProUrduSegment(cache_name, encoded)
+
+            await asyncio.wait_for(stream_audio(), timeout=180)
+            if storage_bridge.finishProUrduSegment(cache_name):
                 return True
-            raise RuntimeError("TTS returned an empty or incomplete audio segment")
+            raise RuntimeError("External chunk file is empty or incomplete")
         except Exception as exc:
-            target = Path(out_path)
-            if target.exists():
-                try:
-                    target.unlink()
-                except OSError:
-                    pass
+            try:
+                storage_bridge.abortProUrduSegment()
+            except Exception:
+                pass
             if attempt >= len(retry_delays):
                 print(f"      [TTS] All retries failed: {type(exc).__name__}: {exc}")
                 return False
@@ -140,6 +145,7 @@ async def synthesize_edge(text: str, voice_code: str, rate: str, pitch: str, vol
             print(f"      [TTS] Attempt {attempt + 1} failed ({type(exc).__name__}); retrying in {delay}s...")
             await asyncio.sleep(delay)
     return False
+
 
 def main():
     print("\n" + "=" * 54)
@@ -173,6 +179,10 @@ def main():
     print(f"\nProcessing {len(segments)} segments...")
 
     chunk_files = []
+    storage_bridge = getattr(builtins, "NICE_ASSETS_BRIDGE", None)
+    if storage_bridge is None:
+        print("[x] External Assets storage bridge unavailable. Connect Assets folder and retry.")
+        return
 
     async def generate_all_segments():
         # Keep one event loop alive for the whole script, as in the smoother
@@ -195,18 +205,26 @@ def main():
             cache_key = hashlib.sha256(
                 f"{lang}|{final_text}|{target_voice}|{rate_to_use}|{pitch}|{volume}".encode("utf-8")
             ).hexdigest()[:16]
-            c_path = TEMP_DIR / f"seg_{idx}_{cache_key}.mp3"
+            cache_name = f"seg_{idx}_{cache_key}.mp3"
+            c_path = TEMP_DIR / cache_name
 
-            if c_path.exists() and c_path.stat().st_size > 500:
-                print("      [CACHE] Previously completed segment reused.")
+            if storage_bridge.hasProUrduSegment(cache_name):
+                print("      [CACHE] External Assets chunk reused.")
             else:
                 ok = await synthesize_edge(
-                    final_text, target_voice, rate_to_use, pitch, volume, str(c_path)
+                    final_text, target_voice, rate_to_use, pitch, volume,
+                    cache_name, storage_bridge
                 )
                 if not ok:
-                    print(f"[x] Synthesis failed at segment {idx}. Completed segments are saved; run again to resume.")
+                    print(f"[x] Synthesis failed at segment {idx}. Completed external chunks are saved; run again to resume.")
                     return False
 
+            # FFmpeg needs filesystem paths, so stage a local copy only after
+            # the completed chunk already exists in external Assets. Keep the
+            # external cache permanently for retry/resume.
+            if not storage_bridge.copyProUrduSegmentToFile(cache_name, str(c_path)):
+                print(f"[x] External cached chunk could not be staged: {cache_name}")
+                return False
             chunk_files.append(c_path)
         return True
 
