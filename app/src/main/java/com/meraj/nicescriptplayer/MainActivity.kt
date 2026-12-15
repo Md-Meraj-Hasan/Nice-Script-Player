@@ -243,7 +243,7 @@ IMPORTANT
 Ye line-by-line Male/Female alternation nahi karta. Aap ek hi Male ya Female profile select karte hain; braces sirf Urdu/Arabic language switch karte hain.
 Output MP3 hoga. Optional background music: Assets/bgm/bg_music.mp3.""",
         """KYA BANATA HAI
-Male Female MP3 dialogue TXT/PDF ko alternating Male aur Female voices mein MP3 banata hai.
+Male Female MP3 dialogue TXT ko alternating Male aur Female voices mein MP3 banata hai.
 
 DIALOGUE FILE KA RULE
 Har non-empty line ek speaker ka dialogue hai. Speaker names likhne ki zaroorat nahi.
