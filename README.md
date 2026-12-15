@@ -1,6 +1,6 @@
 # Nice Script Player
 
-Android project based on the six available Python tools.
+Android app with six Python-based tools and online Edge TTS.
 
 ## Sections
 1. Book Reader — `book_read1.py`
@@ -11,9 +11,9 @@ Android project based on the six available Python tools.
 6. Male Female MP3 — `male_female_mp3.py`
 
 ## Phone-side assets
-Large assets are intentionally excluded from GitHub and the APK. The Android starter includes a Storage Access Framework folder picker with persisted URI permission. The supplied Python files still use console `input()` and regular filesystem paths; a tested Android execution bridge (including FFmpeg and Piper native runtime support) is required before they can run end-to-end inside the app. The present Android UI is an initial shell, not a completed Python runtime.
+The app uses a connected phone-side Assets folder for scripts, music, fonts, scenes and character/background images. Pillow remains included for image processing in Book Reader and Cartoon Talking.
 
-Expected phone folder categories: `bgm/`, `voices/` (Piper ONNX + JSON), `fonts/`, `scenes/`, and the exact character/background images expected by each source script. Preserve existing filenames and files.
+TTS uses online Edge TTS and requires an internet connection. Auto Detect Script MP3 and Male Female MP3 accept TXT script input.
 
 ## Build
 GitHub Actions runs Gradle `assembleDebug` and uploads the debug APK artifact when compilation succeeds.
