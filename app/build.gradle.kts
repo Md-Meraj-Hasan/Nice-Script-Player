@@ -29,9 +29,7 @@ android {
         jvmTarget = "17"
     }
 
-    sourceSets.getByName("main").assets.srcDir(
-        rootProject.file("vendor/piper-kotlin/third-party/espeak-ng/build")
-    )
+
 }
 
 chaquopy {
@@ -53,6 +51,4 @@ dependencies {
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7")
     // Explicit runtime dependency required by FFmpegKit 8.1.7.
     implementation("com.arthenica:smart-exception-java:0.2.1")
-    implementation("dev.ihorshevchuk.piper:piper-engine")
-    implementation("dev.ihorshevchuk.piper:piper-utils")
 }
