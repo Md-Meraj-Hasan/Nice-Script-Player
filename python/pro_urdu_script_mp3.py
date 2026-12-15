@@ -108,8 +108,10 @@ def split_into_bracket_segments(text: str):
     return segments
 
 async def synthesize_edge(text: str, voice_code: str, rate: str, pitch: str, volume: str, out_path: str) -> bool:
-    # Fast recovery for temporary network drops, without waiting excessively.
-    retry_delays = [1, 2, 4, 6, 10]
+    # edge-tts 7.4.1 handles short WebSocket drops internally before audio
+    # starts. The outer retries below recover a whole segment if a transfer
+    # still fails or the resulting audio is incomplete.
+    retry_delays = [5, 12, 25]
     for attempt in range(len(retry_delays) + 1):
         try:
             target = Path(out_path)
@@ -117,7 +119,8 @@ async def synthesize_edge(text: str, voice_code: str, rate: str, pitch: str, vol
                 target.unlink()
             comm = edge_tts.Communicate(
                 text, voice_code, rate=rate, pitch=pitch, volume=volume,
-                connect_timeout=15, receive_timeout=90
+                connect_timeout=20, receive_timeout=120,
+                max_retries=3, retry_delay=1.0
             )
             await asyncio.wait_for(comm.save(out_path), timeout=120)
             if target.exists() and target.stat().st_size > 500:
