@@ -108,15 +108,18 @@ def split_into_bracket_segments(text: str):
     return segments
 
 async def synthesize_edge(text: str, voice_code: str, rate: str, pitch: str, volume: str, out_path: str) -> bool:
-    # Temporary Edge TTS/network failures should not abort a long Urdu script.
-    retry_delays = [2, 4, 8, 12, 20, 30, 45, 60]
+    # Fast recovery for temporary network drops, without waiting excessively.
+    retry_delays = [1, 2, 4, 6, 10]
     for attempt in range(len(retry_delays) + 1):
         try:
             target = Path(out_path)
             if target.exists():
                 target.unlink()
-            comm = edge_tts.Communicate(text, voice_code, rate=rate, pitch=pitch, volume=volume)
-            await asyncio.wait_for(comm.save(out_path), timeout=180)
+            comm = edge_tts.Communicate(
+                text, voice_code, rate=rate, pitch=pitch, volume=volume,
+                connect_timeout=15, receive_timeout=90
+            )
+            await asyncio.wait_for(comm.save(out_path), timeout=120)
             if target.exists() and target.stat().st_size > 500:
                 return True
             raise RuntimeError("TTS returned an empty or incomplete audio segment")
@@ -167,36 +170,45 @@ def main():
     print(f"\nProcessing {len(segments)} segments...")
 
     chunk_files = []
-    for idx, (seg_text, lang) in enumerate(segments, 1):
-        if lang == "ar":
-            target_voice = ar_voice
-            rate_to_use = ar_rate
-            final_text = seg_text
-            preview = final_text.replace('\n', ' ')[:30]
-            print(f"  [{idx}/{len(segments)}] [ARABIC] -> {preview}...")
-        else:
-            target_voice = ur_voice
-            rate_to_use = ur_rate
-            final_text = clean_urdu_pronunciation(seg_text)
-            preview = final_text.replace('\n', ' ')[:30]
-            print(f"  [{idx}/{len(segments)}] [URDU]   -> {preview}...")
 
-        # Cache filename is tied to the exact text + voice settings. If a previous
-        # run stopped at a later segment, completed segments are reused safely.
-        cache_key = hashlib.sha256(
-            f"{lang}|{final_text}|{target_voice}|{rate_to_use}|{pitch}|{volume}".encode("utf-8")
-        ).hexdigest()[:16]
-        c_path = TEMP_DIR / f"seg_{idx}_{cache_key}.mp3"
+    async def generate_all_segments():
+        # Keep one event loop alive for the whole script, as in the smoother
+        # Termux-style workflow. Reuse completed cache files and retry only
+        # the segment whose network request failed.
+        for idx, (seg_text, lang) in enumerate(segments, 1):
+            if lang == "ar":
+                target_voice = ar_voice
+                rate_to_use = ar_rate
+                final_text = seg_text
+                preview = final_text.replace('\n', ' ')[:30]
+                print(f"  [{idx}/{len(segments)}] [ARABIC] -> {preview}...")
+            else:
+                target_voice = ur_voice
+                rate_to_use = ur_rate
+                final_text = clean_urdu_pronunciation(seg_text)
+                preview = final_text.replace('\n', ' ')[:30]
+                print(f"  [{idx}/{len(segments)}] [URDU]   -> {preview}...")
 
-        if c_path.exists() and c_path.stat().st_size > 500:
-            print("      [CACHE] Previously completed segment reused.")
-        else:
-            ok = asyncio.run(synthesize_edge(final_text, target_voice, rate_to_use, pitch, volume, str(c_path)))
-            if not ok:
-                print(f"[x] Synthesis failed at segment {idx}. Completed segments are saved; run again to resume.")
-                return
+            cache_key = hashlib.sha256(
+                f"{lang}|{final_text}|{target_voice}|{rate_to_use}|{pitch}|{volume}".encode("utf-8")
+            ).hexdigest()[:16]
+            c_path = TEMP_DIR / f"seg_{idx}_{cache_key}.mp3"
 
-        chunk_files.append(c_path)
+            if c_path.exists() and c_path.stat().st_size > 500:
+                print("      [CACHE] Previously completed segment reused.")
+            else:
+                ok = await synthesize_edge(
+                    final_text, target_voice, rate_to_use, pitch, volume, str(c_path)
+                )
+                if not ok:
+                    print(f"[x] Synthesis failed at segment {idx}. Completed segments are saved; run again to resume.")
+                    return False
+
+            chunk_files.append(c_path)
+        return True
+
+    if not asyncio.run(generate_all_segments()):
+        return
 
     print("\nMerging chunks & mastering audio...")
     concat_txt = TEMP_DIR / "list.txt"
