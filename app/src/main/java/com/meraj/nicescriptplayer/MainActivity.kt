@@ -736,28 +736,15 @@ Language detection aur voice assignment Python script ke current rules par based
     }
 
     private fun requestStorageAccessIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (Environment.isExternalStorageManager()) {
-                ensureDownloadFolders()
-                refreshFolderStatus()
-                return
-            }
+        // Match Nice Java IDE: let the user choose the Downloads directory once,
+        // create the app folders underneath it, and persist the SAF tree grant.
+        if (resolveConnectedRoot() == null || resolveConnectedAssets(false) == null) {
             AlertDialog.Builder(this)
-                .setTitle("Allow storage access")
-                .setMessage("Download ke andar assets aur outputs folders khud banane ke liye All files access permission zaroori hai. ALLOW dabayein, phir Settings mein Nice Script Player ko ON karein.")
+                .setTitle("Setup Download / Nice Script Player")
+                .setMessage("Choose your Download folder once. Nice Script Player will automatically create Nice Script Player/assets and outputs folders and remember access.")
                 .setNegativeButton("LATER", null)
-                .setPositiveButton("ALLOW") { _, _ ->
-                    try {
-                        startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                            data = Uri.parse("package:$packageName")
-                        })
-                    } catch (_: Exception) {
-                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                    }
-                }
+                .setPositiveButton("SETUP NOW") { _, _ -> openFolderPicker() }
                 .show()
-        } else if (resolveConnectedRoot() == null || resolveConnectedAssets(false) == null) {
-            openFolderPicker()
         }
     }
 
@@ -772,19 +759,13 @@ Language detection aur voice assignment Python script ke current rules par based
 
     override fun onResume() {
         super.onResume()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
-            try {
-                ensureDownloadFolders()
-                refreshFolderStatus()
-            } catch (e: Exception) {
-                folderStatus.text = "Storage setup failed: ${e.message}"
-            }
-        }
+        refreshFolderStatus()
     }
 
     private fun openFolderPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            putExtra("android.content.extra.SHOW_ADVANCED", true)
         }
         startActivityForResult(intent, folderPicker)
     }
@@ -809,11 +790,8 @@ Language detection aur voice assignment Python script ke current rules par based
             contentResolver.takePersistableUriPermission(parentUri, flags)
             val selectedDownload = DocumentFile.fromTreeUri(this, parentUri)
                 ?: throw IllegalStateException("Selected folder cannot be opened.")
-            if (!selectedDownload.name.equals("Download", ignoreCase = true) &&
-                !selectedDownload.name.equals("Downloads", ignoreCase = true)) {
-                throw IllegalStateException("Please select only the Download folder from Internal Storage.")
-            }
-            // Create the app's folder structure automatically inside Download.
+            // Like Nice Java IDE, use the selected directory as the SAF root.
+            // The app creates its own folder and subfolders automatically below it.
             val appRoot = findOrCreateChildDirectory(selectedDownload, "Nice Script Player")
             val assetsFolder = findOrCreateChildDirectory(appRoot, "assets")
             findOrCreateChildDirectory(appRoot, "outputs")
@@ -821,7 +799,7 @@ Language detection aur voice assignment Python script ke current rules par based
             // Keep the granted Download tree URI; appRoot is resolved beneath it.
             prefs.edit().putString("assets_tree_uri", parentUri.toString()).apply()
             refreshFolderStatus()
-            android.widget.Toast.makeText(this, "Connected: Download/Nice Script Player/assets", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, "Connected: Nice Script Player/assets", android.widget.Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             folderStatus.text = "Storage connection failed: ${e.message}"
             AlertDialog.Builder(this).setTitle("Storage connection failed")
@@ -838,9 +816,6 @@ Language detection aur voice assignment Python script ke current rules par based
     }
 
     private fun resolveConnectedRoot(): DocumentFile? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
-            return try { DocumentFile.fromFile(ensureDownloadFolders()) } catch (_: Exception) { null }
-        }
         val saved = prefs.getString("assets_tree_uri", null) ?: return null
         return try {
             val grantedFolder = DocumentFile.fromTreeUri(this, Uri.parse(saved)) ?: return null
@@ -861,7 +836,7 @@ Language detection aur voice assignment Python script ke current rules par based
         val root = resolveConnectedRoot()
         val assets = resolveConnectedAssets(false)
         folderStatus.text = if (root == null || assets == null) "Storage folder: Not connected"
-            else "Storage: Download/Nice Script Player/assets"
+            else "Storage: Nice Script Player/assets"
     }
 
     private fun showManualGuide() {
