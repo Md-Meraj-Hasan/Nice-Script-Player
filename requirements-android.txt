@@ -2,4 +2,3 @@
 # Piper is intentionally excluded: its ONNX/native runtime needs a separate Android ARM64 integration.
 Pillow
 edge-tts==7.4.1
-pypdf
