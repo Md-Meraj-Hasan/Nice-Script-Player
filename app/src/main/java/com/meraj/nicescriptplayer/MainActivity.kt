@@ -945,29 +945,50 @@ Language detection aur voice assignment Python script ke current rules par based
                     if (externalAssets != null) {
                         val connectedRoot = resolveConnectedRoot() ?: error("Connected Nice Script Player folder is no longer accessible.")
                         val target = findOrCreateChildDirectory(connectedRoot, "outputs")
-                        val copiedFiles = mutableListOf<Pair<File, DocumentFile>>()
-                        outputDir.listFiles()?.filter { it.isFile }?.forEach { file ->
-                            target.findFile(file.name)?.delete()
-                            val mime = mediaMimeType(file.name)
-                            val doc = target.createFile(mime, file.name) ?: error("Cannot create ${file.name}")
-                            contentResolver.openOutputStream(doc.uri)?.use { out ->
-                                FileInputStream(file).use { it.copyTo(out) }
-                                out.flush()
-                            } ?: error("Cannot write ${file.name}")
-                            // Verify the external copy before treating it as safely saved.
-                            if (doc.length() != file.length() || doc.length() <= 0L) {
-                                error("External copy verification failed for ${file.name}; private copy retained.")
-                            }
-                            copiedFiles.add(file to doc)
-                        }
-                        // Delete private output only after every external copy has been verified.
+                        var copiedCount = 0
                         var deletedCount = 0
-                        copiedFiles.forEach { (privateFile, externalDoc) ->
-                            savedMedia.add(privateFile.name to externalDoc.uri)
-                            if (privateFile.delete()) deletedCount++
-                            else appendTerminal("[SAVE WARNING] External copy is safe, but private file could not be deleted: ${privateFile.name}\\n")
+                        var failedAndDeletedCount = 0
+                        outputDir.listFiles()?.filter { it.isFile }?.forEach { file ->
+                            var verifiedDoc: DocumentFile? = null
+                            val delaysMs = longArrayOf(0L, 2000L, 4000L, 8000L, 15000L)
+                            for (attempt in 1..5) {
+                                try {
+                                    target.findFile(file.name)?.delete()
+                                    val doc = target.createFile(mediaMimeType(file.name), file.name)
+                                        ?: error("Cannot create external file")
+                                    contentResolver.openOutputStream(doc.uri)?.use { out ->
+                                        FileInputStream(file).use { input -> input.copyTo(out) }
+                                        out.flush()
+                                    } ?: error("Cannot open external output stream")
+                                    if (doc.length() != file.length() || doc.length() <= 0L) {
+                                        error("External copy size verification failed")
+                                    }
+                                    verifiedDoc = doc
+                                    appendTerminal("[SAVE] ${file.name}: copy verified on attempt ${attempt}/5.\\n")
+                                    break
+                                } catch (copyError: Exception) {
+                                    target.findFile(file.name)?.delete()
+                                    appendTerminal("[SAVE RETRY] ${file.name}: attempt ${attempt}/5 failed — ${copyError.message ?: "copy error"}.\\n")
+                                    if (attempt < 5) {
+                                        try { Thread.sleep(delaysMs[attempt]) } catch (_: InterruptedException) {
+                                            Thread.currentThread().interrupt()
+                                            break
+                                        }
+                                    }
+                                }
+                            }
+                            if (verifiedDoc != null) {
+                                savedMedia.add(file.name to verifiedDoc!!.uri)
+                                if (file.delete()) deletedCount++
+                                else appendTerminal("[SAVE WARNING] External copy verified, but private file could not be deleted: ${file.name}\\n")
+                                copiedCount++
+                            } else {
+                                // User preference: discard the private output after five failed external-copy attempts.
+                                if (file.delete()) failedAndDeletedCount++
+                                appendTerminal("[SAVE FAILED] ${file.name}: all 5 attempts failed. Private copy ${if (file.exists()) "could not be deleted" else "deleted"}; generate the audio again.\\n")
+                            }
                         }
-                        appendTerminal("[SAVE] Verified ${copiedFiles.size} external output file(s); removed ${deletedCount} private copy/copies.\\n")
+                        appendTerminal("[SAVE SUMMARY] External copies verified: ${copiedCount}; private copies deleted after success: ${deletedCount}; private copies deleted after 5 failed attempts: ${failedAndDeletedCount}.\\n")
                     } else {
                         // Keep generated files safely in app-private storage when no SAF folder is connected.
                         appendTerminal("[SAVE] No external Assets folder connected. Files kept in app storage: ${outputDir.absolutePath}\\n")
