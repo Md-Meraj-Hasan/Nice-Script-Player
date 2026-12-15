@@ -332,8 +332,6 @@ Language detection aur voice assignment Python script ke current rules par based
         buildScreen()
         refreshFolderStatus()
 
-        // Android 11+ blocks selecting Download itself through the folder picker.
-        window.decorView.post { requestStorageAccessIfNeeded() }
     }
 
     private fun buildScreen() {
@@ -735,28 +733,6 @@ Language detection aur voice assignment Python script ke current rules par based
         }
     }
 
-    private fun requestStorageAccessIfNeeded() {
-        // Match Nice Java IDE: let the user choose the Downloads directory once,
-        // create the app folders underneath it, and persist the SAF tree grant.
-        if (resolveConnectedRoot() == null || resolveConnectedAssets(false) == null) {
-            AlertDialog.Builder(this)
-                .setTitle("Setup Download / Nice Script Player")
-                .setMessage("Choose your Download folder once. Nice Script Player will automatically create Nice Script Player/assets and outputs folders and remember access.")
-                .setNegativeButton("LATER", null)
-                .setPositiveButton("SETUP NOW") { _, _ -> openFolderPicker() }
-                .show()
-        }
-    }
-
-    private fun ensureDownloadFolders(): File {
-        val appRoot = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Nice Script Player")
-        val assets = File(appRoot, "assets")
-        val outputs = File(appRoot, "outputs")
-        if (!assets.exists() && !assets.mkdirs()) throw IllegalStateException("Cannot create assets folder in Downloads.")
-        if (!outputs.exists() && !outputs.mkdirs()) throw IllegalStateException("Cannot create outputs folder in Downloads.")
-        return appRoot
-    }
-
     override fun onResume() {
         super.onResume()
         refreshFolderStatus()
@@ -765,7 +741,6 @@ Language detection aur voice assignment Python script ke current rules par based
     private fun openFolderPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-            putExtra("android.content.extra.SHOW_ADVANCED", true)
         }
         startActivityForResult(intent, folderPicker)
     }
@@ -788,18 +763,22 @@ Language detection aur voice assignment Python script ke current rules par based
         val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         try {
             contentResolver.takePersistableUriPermission(parentUri, flags)
-            val selectedDownload = DocumentFile.fromTreeUri(this, parentUri)
+            val selected = DocumentFile.fromTreeUri(this, parentUri)
                 ?: throw IllegalStateException("Selected folder cannot be opened.")
-            // Like Nice Java IDE, use the selected directory as the SAF root.
-            // The app creates its own folder and subfolders automatically below it.
-            val appRoot = findOrCreateChildDirectory(selectedDownload, "Nice Script Player")
-            val assetsFolder = findOrCreateChildDirectory(appRoot, "assets")
-            findOrCreateChildDirectory(appRoot, "outputs")
-            if (!assetsFolder.isDirectory) throw IllegalStateException("Assets folder could not be created.")
-            // Keep the granted Download tree URI; appRoot is resolved beneath it.
-            prefs.edit().putString("assets_tree_uri", parentUri.toString()).apply()
+            // Original Assets connection flow: select Assets itself, or its parent.
+            val assetsFolder = if (selected.name.equals("Assets", ignoreCase = true)) {
+                selected
+            } else {
+                selected.findFile("Assets")?.takeIf { it.isDirectory }
+                    ?: selected.createDirectory("Assets")
+                    ?: throw IllegalStateException("Could not create Assets folder in selected location.")
+            }
+            prefs.edit()
+                .putString("assets_tree_uri", parentUri.toString())
+                .putBoolean("assets_is_root", selected.name.equals("Assets", ignoreCase = true))
+                .apply()
             refreshFolderStatus()
-            android.widget.Toast.makeText(this, "Connected: Nice Script Player/assets", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, "Connected: Assets folder ready", android.widget.Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             folderStatus.text = "Storage connection failed: ${e.message}"
             AlertDialog.Builder(this).setTitle("Storage connection failed")
@@ -818,25 +797,22 @@ Language detection aur voice assignment Python script ke current rules par based
     private fun resolveConnectedRoot(): DocumentFile? {
         val saved = prefs.getString("assets_tree_uri", null) ?: return null
         return try {
-            val grantedFolder = DocumentFile.fromTreeUri(this, Uri.parse(saved)) ?: return null
-            if (grantedFolder.name.equals("Nice Script Player", ignoreCase = true)) grantedFolder
-            else grantedFolder.findFile("Nice Script Player")?.takeIf { it.isDirectory }
+            DocumentFile.fromTreeUri(this, Uri.parse(saved))
         } catch (_: Exception) { null }
     }
 
     private fun resolveConnectedAssets(create: Boolean = false): DocumentFile? {
         val root = resolveConnectedRoot() ?: return null
-        // Prefer the requested lowercase folder; accept the old uppercase folder for existing installs.
-        val lower = root.findFile("assets")?.takeIf { it.isDirectory }
-        val legacy = root.findFile("Assets")?.takeIf { it.isDirectory }
-        return lower ?: legacy ?: if (create) findOrCreateChildDirectory(root, "assets") else null
+        if (prefs.getBoolean("assets_is_root", false)) return root
+        return root.findFile("Assets")?.takeIf { it.isDirectory }
+            ?: if (create) root.createDirectory("Assets") else null
     }
 
     private fun refreshFolderStatus() {
         val root = resolveConnectedRoot()
         val assets = resolveConnectedAssets(false)
         folderStatus.text = if (root == null || assets == null) "Storage folder: Not connected"
-            else "Storage: Nice Script Player/assets"
+            else "Assets folder: Connected: ${assets.name}"
     }
 
     private fun showManualGuide() {
