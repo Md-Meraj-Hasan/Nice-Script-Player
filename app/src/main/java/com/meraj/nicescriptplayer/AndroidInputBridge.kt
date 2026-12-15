@@ -8,6 +8,8 @@ import android.widget.EditText
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
+import android.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -21,7 +23,8 @@ class AndroidInputBridge(
     private val activity: Activity,
     private val workspace: File,
     private val requestTxtPicker: () -> Unit,
-    private val onConsoleOutput: (String) -> Unit = {}
+    private val onConsoleOutput: (String) -> Unit = {},
+    private val externalAssets: DocumentFile? = null
 ) {
     fun onConsoleOutput(text: String) {
         activity.runOnUiThread { onConsoleOutput.invoke(text) }
@@ -120,6 +123,104 @@ class AndroidInputBridge(
         } finally {
             latch.countDown()
         }
+    }
+
+
+    // Pro Urdu chunks are streamed directly into the connected SAF Assets folder.
+    private var activeProUrduName: String? = null
+    private var activeProUrduStream: OutputStream? = null
+    private var activeProUrduFile: DocumentFile? = null
+
+    private fun proUrduCacheFolder(): DocumentFile {
+        val root = externalAssets ?: throw IllegalStateException(
+            "Connect the external Assets folder before generating Pro Urdu MP3."
+        )
+        val temp = root.findFile("temp")?.takeIf { it.isDirectory }
+            ?: root.createDirectory("temp")
+            ?: throw IllegalStateException("Cannot create Assets/temp.")
+        return temp.findFile("Pro Urdu MP3")?.takeIf { it.isDirectory }
+            ?: temp.createDirectory("Pro Urdu MP3")
+            ?: throw IllegalStateException("Cannot create Assets/temp/Pro Urdu MP3.")
+    }
+
+    private fun safeProUrduName(name: String): String {
+        val safe = name.substringAfterLast('/').substringAfterLast('\\')
+        require(safe.matches(Regex("""seg_[A-Za-z0-9_.-]+\.mp3"""))) {
+            "Invalid Pro Urdu cache filename"
+        }
+        return safe
+    }
+
+    @Synchronized
+    fun hasProUrduSegment(name: String): Boolean {
+        val file = proUrduCacheFolder().findFile(safeProUrduName(name)) ?: return false
+        return file.isFile && file.length() > 500L
+    }
+
+    @Synchronized
+    fun beginProUrduSegment(name: String): Boolean {
+        abortProUrduSegment()
+        val safe = safeProUrduName(name)
+        val folder = proUrduCacheFolder()
+        folder.findFile(safe)?.delete()
+        val file = folder.createFile("audio/mpeg", safe)
+            ?: throw IllegalStateException("Cannot create external chunk: $safe")
+        val stream = activity.contentResolver.openOutputStream(file.uri, "w")
+            ?: throw IllegalStateException("Cannot open external chunk output stream.")
+        activeProUrduName = safe
+        activeProUrduFile = file
+        activeProUrduStream = stream
+        return true
+    }
+
+    @Synchronized
+    fun appendProUrduSegment(name: String, base64Data: String): Boolean {
+        val safe = safeProUrduName(name)
+        if (activeProUrduName != safe || activeProUrduStream == null) {
+            throw IllegalStateException("Chunk write session is not open: $safe")
+        }
+        activeProUrduStream!!.write(Base64.decode(base64Data, Base64.DEFAULT))
+        return true
+    }
+
+    @Synchronized
+    fun finishProUrduSegment(name: String): Boolean {
+        val safe = safeProUrduName(name)
+        if (activeProUrduName != safe) return false
+        try {
+            activeProUrduStream?.flush()
+            activeProUrduStream?.close()
+        } finally {
+            activeProUrduStream = null
+            activeProUrduName = null
+        }
+        val file = activeProUrduFile
+        activeProUrduFile = null
+        val valid = file?.isFile == true && (file?.length() ?: 0L) > 500L
+        if (!valid) file?.delete()
+        return valid
+    }
+
+    @Synchronized
+    fun abortProUrduSegment() {
+        try { activeProUrduStream?.close() } catch (_: Exception) { }
+        activeProUrduStream = null
+        activeProUrduName = null
+        activeProUrduFile?.delete()
+        activeProUrduFile = null
+    }
+
+    @Synchronized
+    fun copyProUrduSegmentToFile(name: String, destinationPath: String): Boolean {
+        val file = proUrduCacheFolder().findFile(safeProUrduName(name)) ?: return false
+        if (!file.isFile || file.length() <= 500L) return false
+        val destination = File(destinationPath)
+        destination.parentFile?.mkdirs()
+        if (destination.exists()) destination.delete()
+        activity.contentResolver.openInputStream(file.uri)?.use { input ->
+            FileOutputStream(destination).use { output -> input.copyTo(output) }
+        } ?: throw IllegalStateException("Cannot read external chunk: $name")
+        return destination.isFile && destination.length() > 500L
     }
 
     private fun clearPending() {
