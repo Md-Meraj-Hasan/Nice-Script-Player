@@ -873,9 +873,15 @@ Language detection aur voice assignment Python script ke current rules par based
                 setTerminalStage("Reading Assets")
                 ScriptProcessingService.update(applicationContext, "$title: Reading Assets…")
                 val workspace = File(filesDir, "script-work/$id")
-                workspace.deleteRecursively()
+                // Keep the temp directory: Pro Urdu MP3 stores completed TTS
+                // segments here so a failed run can resume without regenerating
+                // audio. Refresh all other workspace data on each new run.
                 workspace.mkdirs()
+                workspace.listFiles()
+                    ?.filter { it.name != "temp" }
+                    ?.forEach { it.deleteRecursively() }
                 val assetsDir = File(workspace, "assets").apply { mkdirs() }
+                File(workspace, "temp").mkdirs()
 
                 // External Assets are optional for scripts that only use online TTS.
                 // Do not block every script when the user has not connected a folder.
