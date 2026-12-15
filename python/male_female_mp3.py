@@ -6,7 +6,6 @@ import unicodedata
 import subprocess
 from pathlib import Path
 import edge_tts
-from pypdf import PdfReader
 
 # -------------------------------------------------------------
 # DIRECTORY SETUP
@@ -76,20 +75,17 @@ def split_into_bracket_segments(text: str):
 def read_lines_from_file(f_input: str) -> list:
     f_path = BASE_DIR / f_input
     if not f_path.exists():
-        if (BASE_DIR / f"{f_input}.txt").exists(): 
+        if (BASE_DIR / f"{f_input}.txt").exists():
             f_path = BASE_DIR / f"{f_input}.txt"
-        elif (BASE_DIR / f"{f_input}.pdf").exists(): 
-            f_path = BASE_DIR / f"{f_input}.pdf"
-        else: 
+        else:
             return None
-    
-    if f_path.suffix.lower() == ".pdf":
-        reader = PdfReader(str(f_path))
-        raw_text = "\n".join([page.extract_text() or "" for page in reader.pages]).strip()
-    else:
-        raw_text = f_path.read_text(encoding="utf-8").strip()
-        
-    return [l.strip() for l in raw_text.split("\n") if l.strip()]
+
+    if f_path.suffix.lower() != ".txt":
+        print("[x] Male Female MP3 accepts TXT files only.")
+        return None
+
+    raw_text = f_path.read_text(encoding="utf-8").strip()
+    return [line.strip() for line in raw_text.split("\n") if line.strip()]
 
 # -------------------------------------------------------------
 # AUDIO SYNTHESIS & PRO MASTERING
