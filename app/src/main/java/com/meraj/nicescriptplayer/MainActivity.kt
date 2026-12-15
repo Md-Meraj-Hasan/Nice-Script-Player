@@ -926,6 +926,9 @@ Language detection aur voice assignment Python script ke current rules par based
                 }
                 setTerminalStage("Starting script")
                 ScriptProcessingService.update(applicationContext, "$title: Starting script…")
+                if (id == "pro_urdu_mp3" && assetsDoc == null) {
+                    throw IllegalStateException("Pro Urdu MP3 ke liye pehle external Assets folder connect karein. Audio chunks direct Assets/temp/Pro Urdu MP3 mein save honge.")
+                }
                 appendTerminal("[PYTHON] Calling $id.main()…\n")
                 setTerminalStage("Generating output")
                 val result = JSONObject(Python.getInstance().getModule("script_runner")
@@ -937,7 +940,7 @@ Language detection aur voice assignment Python script ke current rules par based
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                             }
                             startActivityForResult(picker, txtFilePicker)
-                        }, { chunk -> appendTerminal(chunk) }).also { activeInputBridge = it }).toString())
+                        }, { chunk -> appendTerminal(chunk) }, assetsDoc).also { activeInputBridge = it }).toString())
                 activeInputBridge = null
                 appendTerminal("[PYTHON] Script returned. Processing result…\n")
                 processingSuccess = result.optBoolean("success")
