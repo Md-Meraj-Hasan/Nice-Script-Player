@@ -945,16 +945,29 @@ Language detection aur voice assignment Python script ke current rules par based
                     if (externalAssets != null) {
                         val connectedRoot = resolveConnectedRoot() ?: error("Connected Nice Script Player folder is no longer accessible.")
                         val target = findOrCreateChildDirectory(connectedRoot, "outputs")
+                        val copiedFiles = mutableListOf<Pair<File, DocumentFile>>()
                         outputDir.listFiles()?.filter { it.isFile }?.forEach { file ->
                             target.findFile(file.name)?.delete()
                             val mime = mediaMimeType(file.name)
                             val doc = target.createFile(mime, file.name) ?: error("Cannot create ${file.name}")
                             contentResolver.openOutputStream(doc.uri)?.use { out ->
                                 FileInputStream(file).use { it.copyTo(out) }
+                                out.flush()
                             } ?: error("Cannot write ${file.name}")
-                            savedMedia.add(file.name to doc.uri)
+                            // Verify the external copy before treating it as safely saved.
+                            if (doc.length() != file.length() || doc.length() <= 0L) {
+                                error("External copy verification failed for ${file.name}; private copy retained.")
+                            }
+                            copiedFiles.add(file to doc)
                         }
-                        appendTerminal("[SAVE] Output files copied to Download/Nice Script Player/outputs.\\n")
+                        // Delete private output only after every external copy has been verified.
+                        var deletedCount = 0
+                        copiedFiles.forEach { (privateFile, externalDoc) ->
+                            savedMedia.add(privateFile.name to externalDoc.uri)
+                            if (privateFile.delete()) deletedCount++
+                            else appendTerminal("[SAVE WARNING] External copy is safe, but private file could not be deleted: ${privateFile.name}\\n")
+                        }
+                        appendTerminal("[SAVE] Verified ${copiedFiles.size} external output file(s); removed ${deletedCount} private copy/copies.\\n")
                     } else {
                         // Keep generated files safely in app-private storage when no SAF folder is connected.
                         appendTerminal("[SAVE] No external Assets folder connected. Files kept in app storage: ${outputDir.absolutePath}\\n")
