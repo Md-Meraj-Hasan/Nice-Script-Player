@@ -1,20 +1,17 @@
 import os
 import re
 import asyncio
-import shutil
 import subprocess
 from pathlib import Path
 import edge_tts
-from pypdf import PdfReader
 
 # Directory Setup
 BASE_DIR = Path(os.environ.get("NICE_SCRIPT_WORKDIR", Path(__file__).resolve().parent)).resolve()
 TEMP_DIR = BASE_DIR / "temp"
 BGM_DIR = BASE_DIR / "assets" / "bgm"
 OUTPUT_DIR = BASE_DIR / "outputs"
-VOICES_DIR = BASE_DIR / "assets" / "voices"
 
-for directory in [TEMP_DIR, BGM_DIR, OUTPUT_DIR, VOICES_DIR]:
+for directory in [TEMP_DIR, BGM_DIR, OUTPUT_DIR]:
     directory.mkdir(parents=True, exist_ok=True)
 
 # 4-Language Voice Configuration
@@ -23,13 +20,6 @@ EDGE_VOICES = {
     "urdu":    ("ur-PK-UzmaNeural",        "-4%",  "+0Hz"),  # Urdu Female (Sweet)
     "hindi":   ("hi-IN-SwaraNeural",       "-4%",  "+1Hz"),  # Hindi Female (Soft)
     "english": ("en-US-ChristopherNeural", "-3%",  "-2Hz"),  # English Male (Deep)
-}
-
-PIPER_PATTERNS = {
-    "arabic":  ["kareem", "ar_JO", "arabic"],
-    "urdu":    ["aegis", "ur_PK", "urdu"],
-    "hindi":   ["priyamvada", "swara", "hi_IN", "hindi"],
-    "english": ["ryan", "danny", "en_US"],
 }
 
 def detect_language(text: str) -> str:
@@ -55,54 +45,11 @@ def detect_language(text: str) -> str:
     # 4. Arabic Fallback (Default for Quranic/Classical Arabic & Harakat)
     return "arabic"
 
-def get_piper_model(lang_key: str):
-    patterns = PIPER_PATTERNS.get(lang_key, [])
-    for onnx in VOICES_DIR.glob("*.onnx"):
-        name = onnx.stem.lower()
-        if any(p.lower() in name for p in patterns):
-            json_file = onnx.with_name(onnx.name + ".json")
-            if not json_file.exists():
-                json_file = onnx.with_suffix(".json")
-            if json_file.exists():
-                return onnx, json_file
-    return None, None
-
 def extract_text(file_path: Path) -> str:
-    if file_path.suffix.lower() == ".pdf":
-        reader = PdfReader(str(file_path))
-        return "\n".join([page.extract_text() or "" for page in reader.pages]).strip()
+    """Read a UTF-8 TXT script; PDF parsing is not bundled."""
+    if file_path.suffix.lower() != ".txt":
+        raise ValueError("Auto Detect Script MP3 accepts TXT files only.")
     return file_path.read_text(encoding="utf-8").strip()
-
-def run_piper(text: str, onnx_path: Path, json_path: Path, out_path: str, is_arabic: bool = False) -> bool:
-    scale = "1.30" if is_arabic else "1.0"
-    
-    cmd_py = [
-        "python", "-m", "piper",
-        "-m", str(onnx_path),
-        "-c", str(json_path),
-        "-f", str(out_path),
-        "--length-scale", scale
-    ]
-    try:
-        res = subprocess.run(cmd_py, input=text, text=True, capture_output=True, timeout=120)
-        if res.returncode == 0 and Path(out_path).exists() and Path(out_path).stat().st_size > 0:
-            return True
-    except Exception:
-        pass
-
-    piper_bin = shutil.which("piper") or "piper"
-    cmd_bin = [
-        piper_bin,
-        "--model", str(onnx_path),
-        "--config", str(json_path),
-        "--output_file", str(out_path),
-        "--length-scale", scale
-    ]
-    try:
-        res = subprocess.run(cmd_bin, input=text, text=True, capture_output=True, timeout=120)
-        return res.returncode == 0 and Path(out_path).exists() and Path(out_path).stat().st_size > 0
-    except Exception:
-        return False
 
 async def run_edge(text: str, lang_key: str, out_path: str) -> bool:
     code, rate, pitch = EDGE_VOICES[lang_key]
@@ -122,16 +69,11 @@ async def run_edge(text: str, lang_key: str, out_path: str) -> bool:
 def main():
     print("\n=== UNIVERSAL 4-LANG AUTO TTS ===")
 
-    mode = input("Engine [1=Online, 2=Offline] (1): ").strip() or "1"
-    is_offline = (mode == "2")
-
     f_input = input("File   (story): ").strip() or "story"
     f_path = BASE_DIR / f_input
     if not f_path.exists():
         if (BASE_DIR / f"{f_input}.txt").exists():
             f_path = BASE_DIR / f"{f_input}.txt"
-        elif (BASE_DIR / f"{f_input}.pdf").exists():
-            f_path = BASE_DIR / f"{f_input}.pdf"
         else:
             print(f"[x] File '{f_input}' nahi mili.")
             return
@@ -153,26 +95,16 @@ def main():
         gender = "M" if lang in ["arabic", "english"] else "F"
         print(f"[{i:02d}/{len(lines):02d}] {lang.upper():<7} ({gender}) | {line[:28]}...")
 
-    if is_offline:
+    async def generate_online_lines():
         for i, ((line, lang), c_path) in enumerate(zip(detected, chunk_files), 1):
-            onnx_path, json_path = get_piper_model(lang)
-            if not onnx_path:
-                print(f"[x] Offline model for '{lang}' missing in assets/voices/")
-                return
-            if not run_piper(line, onnx_path, json_path, str(c_path), is_arabic=(lang == "arabic")):
+            if not await run_edge(line, lang, str(c_path)):
                 print(f"[x] Error generating line {i}")
-                return
-    else:
-        async def generate_online_lines():
-            for i, ((line, lang), c_path) in enumerate(zip(detected, chunk_files), 1):
-                if not await run_edge(line, lang, str(c_path)):
-                    print(f"[x] Error generating line {i}")
-                    return False
-            return True
+                return False
+        return True
 
-        # One persistent event loop for all detected-language TTS requests.
-        if not asyncio.run(generate_online_lines()):
-            return
+    # One persistent event loop for all detected-language TTS requests.
+    if not asyncio.run(generate_online_lines()):
+        return
 
     print("\nMerging & Applying Audio Acoustics...")
     concat_txt = TEMP_DIR / "list.txt"
