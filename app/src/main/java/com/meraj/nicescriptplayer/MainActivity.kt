@@ -906,6 +906,7 @@ Language detection aur voice assignment Python script ke current rules par based
                 val outputs = result.optJSONArray("outputs") ?: JSONArray()
                 val outputDir = File(workspace, "outputs")
                 val savedMedia = arrayListOf<Pair<String, Uri>>()
+                var outputSaveCompleted = false
                 if (result.optBoolean("success") && outputDir.exists()) {
                     setTerminalStage("Saving output files")
                     ScriptProcessingService.update(applicationContext, "$title: Saving output files…")
@@ -956,13 +957,19 @@ Language detection aur voice assignment Python script ke current rules par based
                                 appendTerminal("[SAVE FAILED] ${file.name}: all 5 attempts failed. Private copy ${if (file.exists()) "could not be deleted" else "deleted"}; generate the audio again.\\n")
                             }
                         }
+                        val expectedOutputCount = outputDir.listFiles()?.count { it.isFile } ?: 0
+                        outputSaveCompleted = expectedOutputCount > 0 && copiedCount == expectedOutputCount
                         appendTerminal("[SAVE SUMMARY] External copies verified: ${copiedCount}; private copies deleted after success: ${deletedCount}; private copies deleted after 5 failed attempts: ${failedAndDeletedCount}.\\n")
+                        if (!outputSaveCompleted) {
+                            appendTerminal("[ASSET CLEANUP] Skipped: at least one output was not verified in external storage; temporary inputs are preserved for retry.\\n")
+                        }
                     } else {
-                        // Keep generated files safely in app-private storage when no SAF folder is connected.
+                        // Private storage is the completed destination when no SAF folder is connected.
+                        outputSaveCompleted = (outputDir.listFiles()?.any { it.isFile } == true)
                         appendTerminal("[SAVE] No external Assets folder connected. Files kept in app storage: ${outputDir.absolutePath}\\n")
                     }
                 }
-                if (result.optBoolean("success")) {
+                if (result.optBoolean("success") && outputSaveCompleted) {
                     cleanupExternalWorkspaceCopies(workspace, externalWorkspaceCopies, selectedBgmApplied)
                 }
                 val message = buildString {
