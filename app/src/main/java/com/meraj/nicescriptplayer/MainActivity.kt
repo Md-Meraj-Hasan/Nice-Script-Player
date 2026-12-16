@@ -957,7 +957,9 @@ Language detection aur voice assignment Python script ke current rules par based
                                 appendTerminal("[SAVE FAILED] ${file.name}: all 5 attempts failed. Private copy ${if (file.exists()) "could not be deleted" else "deleted"}; generate the audio again.\\n")
                             }
                         }
-                        val expectedOutputCount = outputDir.listFiles()?.count { it.isFile } ?: 0
+                        // Compare against the original output list: successfully saved
+                        // files are deleted from the private output directory immediately.
+                        val expectedOutputCount = outputs.length()
                         outputSaveCompleted = expectedOutputCount > 0 && copiedCount == expectedOutputCount
                         appendTerminal("[SAVE SUMMARY] External copies verified: ${copiedCount}; private copies deleted after success: ${deletedCount}; private copies deleted after 5 failed attempts: ${failedAndDeletedCount}.\\n")
                         if (!outputSaveCompleted) {
