@@ -1370,8 +1370,14 @@ Language detection aur voice assignment Python script ke current rules par based
         destination.mkdirs()
         source.listFiles().forEach { child ->
             val name = child.name ?: return@forEach
-            // Pro Urdu's persistent chunk cache belongs only in external Assets;
-            // do not duplicate that cache into the private script workspace.
+            // These folders contain obsolete offline Piper models and caches.
+            // Online Edge TTS does not use them, so never duplicate them into
+            // the private workspace. Keep the user's original external files intact.
+            if (child.isDirectory && name.lowercase() in setOf("voices", ".cache", "huggingface")) {
+                onFileCopied("Skipped unused folder: $name/")
+                return@forEach
+            }
+            // Pro Urdu's persistent chunk cache belongs only in external Assets.
             if (child.isDirectory && source.name.equals("temp", ignoreCase = true) &&
                 name.equals("Pro Urdu MP3", ignoreCase = true)) return@forEach
             if (child.isDirectory) {
