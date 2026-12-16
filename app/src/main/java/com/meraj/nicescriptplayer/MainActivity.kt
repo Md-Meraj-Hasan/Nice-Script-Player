@@ -1056,7 +1056,7 @@ Language detection aur voice assignment Python script ke current rules par based
         val output = File(workspace, "selected_bgm/normalized_background_music.mp3")
         output.parentFile?.mkdirs()
         output.delete()
-        val command = "-y -i ${ffmpegQuote(source)} -vn -c:a libmp3lame -q:a 2 -ar 44100 -ac 2 ${ffmpegQuote(output)}"
+        val command = "-y -i ${ffmpegQuote(source)} -vn -af loudnorm=I=-16:TP=-1.5:LRA=11 -c:a libmp3lame -q:a 2 -ar 44100 -ac 2 ${ffmpegQuote(output)}"
         val session = FFmpegKit.execute(command)
         if (!ReturnCode.isSuccess(session.returnCode) || !output.isFile || output.length() <= 0L) {
             throw IllegalStateException("Selected background music could not be converted to MP3.")
