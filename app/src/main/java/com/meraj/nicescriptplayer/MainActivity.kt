@@ -816,6 +816,8 @@ Language detection aur voice assignment Python script ke current rules par based
             // Keep the selected SAF Assets folder available through the save stage.
             // Null means no external Assets folder is connected.
             var assetsDoc: DocumentFile? = null
+            val externalWorkspaceCopies = mutableListOf<File>()
+            var selectedBgmApplied = false
             try {
                 setTerminalStage("Preparing Python runtime")
                 ScriptProcessingService.update(applicationContext, "$title: Preparing Python runtime…")
@@ -848,7 +850,7 @@ Language detection aur voice assignment Python script ke current rules par based
                         val needsSceneImages = id == "book_read1.py" || id == "cartoon_talking.py"
                         if (needsSceneImages) {
                             appendTerminal("[ASSETS] This video script supports optional custom scene images. Checking scenes/ only…\n")
-                            copySceneImagesIfNeeded(assetsDoc!!, File(workspace, "assets")) { name ->
+                            copySceneImagesIfNeeded(assetsDoc!!, File(workspace, "assets"), externalWorkspaceCopies) { name ->
                                 appendTerminal("[ASSET] $name\n")
                             }
                         } else {
@@ -876,6 +878,7 @@ Language detection aur voice assignment Python script ke current rules par based
                         File(bgmDir, alias).delete()
                         selectedMusic.copyTo(File(bgmDir, alias), overwrite = true)
                     }
+                    selectedBgmApplied = true
                     appendTerminal("[BGM] Selected track converted to MP3 and applied to both script music names. It will loop for the full script.\\n")
                 } else {
                     appendTerminal("[BGM] Using default background music, if available.\\n")
@@ -958,6 +961,9 @@ Language detection aur voice assignment Python script ke current rules par based
                         // Keep generated files safely in app-private storage when no SAF folder is connected.
                         appendTerminal("[SAVE] No external Assets folder connected. Files kept in app storage: ${outputDir.absolutePath}\\n")
                     }
+                }
+                if (result.optBoolean("success")) {
+                    cleanupExternalWorkspaceCopies(workspace, externalWorkspaceCopies, selectedBgmApplied)
                 }
                 val message = buildString {
                     append(result.optString("stdout"))
@@ -1367,9 +1373,42 @@ Language detection aur voice assignment Python script ke current rules par based
         return (assets.list("") ?: emptyArray()).sumOf { copyPath(it) }
     }
 
+    /**
+     * Remove only files copied from user-selected/external storage after a successful
+     * output save. APK-bundled assets are restored if an external scene/BGM file had
+     * temporarily replaced a bundled file. Never touch the connected external folder.
+     */
+    private fun cleanupExternalWorkspaceCopies(
+        workspace: File,
+        copiedExternalFiles: List<File>,
+        selectedBgmApplied: Boolean
+    ) {
+        var deletedCount = 0
+        copiedExternalFiles.distinct().forEach { file ->
+            if (file.exists() && file.isFile && file.delete()) deletedCount++
+        }
+
+        // The picker copy and its normalized derivative are temporary workspace data.
+        if (selectedBgmApplied) {
+            val selectedBgmDir = File(workspace, "selected_bgm")
+            if (selectedBgmDir.exists()) selectedBgmDir.deleteRecursively()
+
+            // The selected track temporarily replaces these bundled aliases.
+            val bgmDir = File(workspace, "assets/bgm")
+            listOf("bg_music.mp3", "my_music.mp3").forEach { alias ->
+                File(bgmDir, alias).delete()
+            }
+        }
+
+        // Recreate any APK-bundled files that were temporarily shadowed by external files.
+        val restoredBundled = copyBundledAssetsIfMissing(workspace)
+        appendTerminal("[ASSET CLEANUP] Removed $deletedCount external workspace file(s); restored $restoredBundled bundled asset(s). External originals were not changed.\\n")
+    }
+
     private fun copySceneImagesIfNeeded(
         assetsRoot: DocumentFile,
         destinationAssets: File,
+        copiedExternalFiles: MutableList<File>,
         onFileCopied: (String) -> Unit = {}
     ) {
         val scenesFolder = assetsRoot.findFile("scenes")
@@ -1390,6 +1429,7 @@ Language detection aur voice assignment Python script ke current rules par based
             contentResolver.openInputStream(file.uri)?.use { input ->
                 val target = File(destination, name)
                 FileOutputStream(target).use { output -> input.copyTo(output) }
+                copiedExternalFiles.add(target)
                 onFileCopied("Scene image: $name (${target.length() / 1024} KB)")
             }
         }
