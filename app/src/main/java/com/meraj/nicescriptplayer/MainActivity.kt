@@ -1365,25 +1365,48 @@ Language detection aur voice assignment Python script ke current rules par based
     private fun copyFromDocumentTree(
         source: DocumentFile,
         destination: File,
-        onFileCopied: (String) -> Unit = {}
+        onFileCopied: (String) -> Unit = {},
+        relativeFolder: String = ""
     ) {
         destination.mkdirs()
         source.listFiles().forEach { child ->
             val name = child.name ?: return@forEach
-            // These folders contain obsolete offline Piper models and caches.
-            // Online Edge TTS does not use them, so never duplicate them into
-            // the private workspace. Keep the user's original external files intact.
-            if (child.isDirectory && name.lowercase() in setOf("voices", ".cache", "huggingface")) {
-                onFileCopied("Skipped unused folder: $name/")
-                return@forEach
-            }
-            // Pro Urdu's persistent chunk cache belongs only in external Assets.
-            if (child.isDirectory && source.name.equals("temp", ignoreCase = true) &&
-                name.equals("Pro Urdu MP3", ignoreCase = true)) return@forEach
+            val lowerName = name.lowercase()
+            val folder = relativeFolder.lowercase()
+
             if (child.isDirectory) {
+                // Only these folders are runtime inputs for the six tools.
+                // Never import old outputs, temporary chunks, Piper models,
+                // caches, or unrelated folders from the user's external storage.
+                val allowedFolder = if (relativeFolder.isEmpty()) {
+                    lowerName in setOf("bgm", "scenes", "fonts")
+                } else {
+                    false
+                }
+                if (!allowedFolder) {
+                    onFileCopied("Skipped unused folder: $name/")
+                    return@forEach
+                }
                 onFileCopied("Folder: $name/")
-                copyFromDocumentTree(child, File(destination, name), onFileCopied)
+                copyFromDocumentTree(
+                    child,
+                    File(destination, name),
+                    onFileCopied,
+                    if (relativeFolder.isEmpty()) name else "$relativeFolder/$name"
+                )
             } else if (child.isFile) {
+                val extension = name.substringAfterLast('.', "").lowercase()
+                val allowedFile = when (folder) {
+                    "" -> extension in setOf("png", "jpg", "jpeg", "webp", "txt")
+                    "bgm" -> extension == "mp3"
+                    "scenes" -> extension in setOf("png", "jpg", "jpeg", "webp")
+                    "fonts" -> extension in setOf("ttf", "otf", "ttc")
+                    else -> false
+                }
+                if (!allowedFile) {
+                    onFileCopied("Skipped unused file: $name")
+                    return@forEach
+                }
                 contentResolver.openInputStream(child.uri)?.use { input ->
                     val target = File(destination, name)
                     FileOutputStream(target).use { output -> input.copyTo(output) }
