@@ -8,6 +8,8 @@ from pathlib import Path
 import wave
 import math
 from PIL import Image, ImageDraw, ImageFont
+import arabic_reshaper
+from bidi.algorithm import get_display
 import edge_tts
 
 # -------------------------------------------------------------
@@ -122,21 +124,36 @@ def split_into_bracket_segments(text: str):
             segments.append((cleaned, "ur"))
     return segments
 
+def is_urdu_text(text: str) -> bool:
+    return any("\\u0600" <= ch <= "\\u06FF" or "\\u0750" <= ch <= "\\u077F" or "\\u08A0" <= ch <= "\\u08FF" for ch in text)
+
+
+def shape_subtitle_text(text: str) -> str:
+    """Shape Urdu/Arabic glyphs and reorder them for Pillow's left-to-right drawing."""
+    if not is_urdu_text(text):
+        return text
+    try:
+        return get_display(arabic_reshaper.reshape(text))
+    except Exception as exc:
+        print(f"[SUBTITLE WARNING] Urdu shaping failed: {exc}")
+        return text
+
+
 def wrap_text_by_pixels(text: str, font: ImageFont.FreeTypeFont, max_pixel_width: int) -> list:
     words = text.strip().split()
     if not words:
         return []
     lines = []
     current_line = []
-    
     dummy_img = Image.new("RGBA", (1, 1))
     draw = ImageDraw.Draw(dummy_img)
 
     for word in words:
         test_line = " ".join(current_line + [word])
-        bbox = draw.textbbox((0, 0), test_line, font=font)
-        w = bbox[2] - bbox[0]
-        if w <= max_pixel_width or not current_line:
+        rendered = shape_subtitle_text(test_line)
+        bbox = draw.textbbox((0, 0), rendered, font=font)
+        width = bbox[2] - bbox[0]
+        if width <= max_pixel_width or not current_line:
             current_line.append(word)
         else:
             lines.append(" ".join(current_line))
@@ -146,23 +163,28 @@ def wrap_text_by_pixels(text: str, font: ImageFont.FreeTypeFont, max_pixel_width
         lines.append(" ".join(current_line))
     return lines
 
-def get_font(size: int):
-    candidates = [
-        str(ASSETS_DIR / "fonts" / "hindi.ttf"),
-        str(ASSETS_DIR / "fonts" / "urdu.ttf"),
-        "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/system/fonts/NotoSansDevanagari-Bold.ttf",
-        "/system/fonts/Roboto-Regular.ttf"
-    ]
+
+def get_font(size: int, text: str):
+    if is_urdu_text(text):
+        candidates = [
+            str(asset_path("fonts") / "urdu.ttf"),
+            "/system/fonts/NotoNaskhArabic-Regular.ttf",
+            "/system/fonts/NotoSansArabic-Regular.ttf",
+        ]
+    else:
+        candidates = [
+            str(asset_path("fonts") / "hindi.ttf"),
+            "/system/fonts/NotoSansDevanagari-Regular.ttf",
+            "/system/fonts/Roboto-Regular.ttf",
+        ]
+
     for p in candidates:
-        if os.path.exists(p):
+        if os.path.isfile(p):
             try:
                 return ImageFont.truetype(p, size)
-            except Exception:
-                continue
+            except Exception as exc:
+                print(f"[FONT WARNING] Could not load {p}: {exc}")
+    print("[FONT WARNING] No matching subtitle font found; using Pillow default.")
     return ImageFont.load_default()
 
 def get_audio_duration(file_path: Path) -> float:
@@ -404,7 +426,7 @@ def build_scene_frame(speaker: str, mouth_open: bool, line_idx: int, subtitle_te
 
         if not is_blank:
             draw = ImageDraw.Draw(bg)
-            font_sub = get_font(48)
+            font_sub = get_font(48, val)
             box_width = WIDTH - 80
             box_left = 40
             max_sub_w = WIDTH - 160
@@ -421,10 +443,11 @@ def build_scene_frame(speaker: str, mouth_open: bool, line_idx: int, subtitle_te
 
                 curr_y = sub_card_top
                 for s_line in sub_lines:
-                    bbox = draw.textbbox((0, 0), s_line, font=font_sub)
+                    render_line = shape_subtitle_text(s_line)
+                    bbox = draw.textbbox((0, 0), render_line, font=font_sub)
                     w = bbox[2] - bbox[0]
                     x_pos = (WIDTH - w) // 2
-                    draw.text((x_pos, curr_y), s_line, font=font_sub, fill=(255, 255, 255), stroke_width=3, stroke_fill=(0, 0, 0))
+                    draw.text((x_pos, curr_y), render_line, font=font_sub, fill=(255, 255, 255), stroke_width=3, stroke_fill=(0, 0, 0))
                     curr_y += line_h
 
     bg.convert("RGB").save(out_path)
