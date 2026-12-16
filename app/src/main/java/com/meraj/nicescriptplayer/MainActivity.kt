@@ -1056,6 +1056,20 @@ Language detection aur voice assignment Python script ke current rules par based
         val output = File(workspace, "selected_bgm/normalized_background_music.mp3")
         output.parentFile?.mkdirs()
         output.delete()
+
+        // Keep MP3 selections byte-for-byte identical to the chosen source.
+        // This avoids changing its loudness or encoding before the scripts apply
+        // their exact same BGM volume, loop, and mixing settings as bundled music.
+        if (source.extension.equals("mp3", ignoreCase = true)) {
+            source.copyTo(output, overwrite = true)
+            if (!output.isFile || output.length() <= 0L) {
+                throw IllegalStateException("Selected background music could not be copied.")
+            }
+            return output
+        }
+
+        // Other supported formats are converted only for the scripts' MP3
+        // filename contract; no loudness normalization or gain is applied.
         val command = "-y -i ${ffmpegQuote(source)} -vn -c:a libmp3lame -q:a 2 -ar 44100 -ac 2 ${ffmpegQuote(output)}"
         val session = FFmpegKit.execute(command)
         if (!ReturnCode.isSuccess(session.returnCode) || !output.isFile || output.length() <= 0L) {
