@@ -351,7 +351,7 @@ Language detection aur voice assignment Python script ke current rules par based
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(if (isLightTheme) 0xFFF3F6FA.toInt() else 0xFF081322.toInt())
-            setPadding(dp(14), dp(9), dp(14), dp(8))
+            setPadding(dashboardDp(14), dashboardDp(9), dashboardDp(14), dashboardDp(8))
         }
         dashboardPage = page
         page.setOnApplyWindowInsetsListener { view, insets ->
@@ -378,10 +378,10 @@ Language detection aur voice assignment Python script ke current rules par based
                 }
             }
             view.setPadding(
-                left + dp(14),
-                top + dp(9),
-                right + dp(14),
-                bottom + dp(8)
+                left + dashboardDp(14),
+                top + dashboardDp(9),
+                right + dashboardDp(14),
+                bottom + dashboardDp(8)
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 android.view.WindowInsets.CONSUMED
@@ -408,11 +408,11 @@ Language detection aur voice assignment Python script ke current rules par based
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(11))
+            setPadding(dashboardDp(12), dashboardDp(12), dashboardDp(12), dashboardDp(11))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(0xFF124B68.toInt(), 0xFF176B70.toInt(), 0xFF303E78.toInt())
-            ).apply { cornerRadius = dp(18).toFloat() }
+            ).apply { cornerRadius = dashboardDp(18).toFloat() }
         }
         val headerTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -433,7 +433,7 @@ Language detection aur voice assignment Python script ke current rules par based
             gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(0xFFFFFFFF.toInt())
-            setPadding(dp(9), dp(7), dp(9), dp(7))
+            setPadding(dashboardDp(9), dashboardDp(7), dashboardDp(9), dashboardDp(7))
             background = rounded(0x44334455, 12f, 0x88FFFFFF.toInt())
             isClickable = true
             isFocusable = true
@@ -452,9 +452,9 @@ Language detection aur voice assignment Python script ke current rules par based
             gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(0xFFB9F5E9.toInt())
-            setPadding(0, dp(3), 0, 0)
+            setPadding(0, dashboardDp(3), 0, 0)
         })
-        page.addView(header, LinearLayout.LayoutParams(-1, dp(68)))
+        page.addView(header, LinearLayout.LayoutParams(-1, dashboardDp(68)))
 
         page.addView(TextView(this).apply {
             text = "SCRIPT TOOLS"
@@ -462,7 +462,7 @@ Language detection aur voice assignment Python script ke current rules par based
             letterSpacing = 0.15f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(0xFF65E0CF.toInt())
-            setPadding(dp(3), dp(5), 0, dp(7))
+            setPadding(dashboardDp(3), dashboardDp(5), 0, dashboardDp(7))
         })
 
         val icons = listOf("📖", "🎭", "🔎", "🇮🇳", "🎙️", "👥")
@@ -491,7 +491,7 @@ Language detection aur voice assignment Python script ke current rules par based
                 val tool = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                    setPadding(dashboardDp(6), dashboardDp(6), dashboardDp(6), dashboardDp(6))
                     background = rounded(colors[index], 16f, 0xFF55718E.toInt())
                     isClickable = true
                     isFocusable = true
@@ -501,7 +501,7 @@ Language detection aur voice assignment Python script ke current rules par based
                     text = icons[index]
                     textSize = 24f
                     gravity = Gravity.CENTER
-                    setPadding(0, 0, 0, dp(3))
+                    setPadding(0, 0, 0, dashboardDp(3))
                 })
                 tool.addView(TextView(this).apply {
                     text = item.first
@@ -516,15 +516,15 @@ Language detection aur voice assignment Python script ke current rules par based
                     textSize = 10f
                     gravity = Gravity.CENTER
                     setTextColor(0xFFD3E2F1.toInt())
-                    setPadding(0, dp(2), 0, 0)
+                    setPadding(0, dashboardDp(2), 0, 0)
                     maxLines = 1
                 })
-                row.addView(tool, LinearLayout.LayoutParams(0, dp(91), 1f).apply {
-                    if (columnIndex == 0) rightMargin = dp(6) else leftMargin = dp(6)
+                row.addView(tool, LinearLayout.LayoutParams(0, dashboardDp(91), 1f).apply {
+                    if (columnIndex == 0) rightMargin = dashboardDp(6) else leftMargin = dashboardDp(6)
                 })
             }
             grid.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(7)
+                bottomMargin = dashboardDp(7)
             })
         }
         page.addView(grid, LinearLayout.LayoutParams(-1, -2))
@@ -535,7 +535,7 @@ Language detection aur voice assignment Python script ke current rules par based
             letterSpacing = 0.15f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(0xFFFFC66D.toInt())
-            setPadding(dp(3), dp(3), 0, dp(6))
+            setPadding(dashboardDp(3), dashboardDp(3), 0, dashboardDp(6))
         })
 
         // Four compact, equally weighted controls stay on one horizontal line.
@@ -548,7 +548,7 @@ Language detection aur voice assignment Python script ke current rules par based
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(2), dp(7), dp(2), dp(7))
+                setPadding(dashboardDp(2), dashboardDp(7), dashboardDp(2), dashboardDp(7))
                 background = rounded(bg, 13f, stroke)
                 isClickable = true
                 isFocusable = true
@@ -569,11 +569,11 @@ Language detection aur voice assignment Python script ke current rules par based
                     setTextColor(0xFFFFFFFF.toInt())
                     maxLines = 1
                     includeFontPadding = false
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dashboardDp(3) })
             }
-            otherTools.addView(tile, LinearLayout.LayoutParams(0, dp(57), 1f).apply {
-                if (otherTools.childCount > 0) leftMargin = dp(4)
-                if (otherTools.childCount < 3) rightMargin = dp(4)
+            otherTools.addView(tile, LinearLayout.LayoutParams(0, dashboardDp(57), 1f).apply {
+                if (otherTools.childCount > 0) leftMargin = dashboardDp(4)
+                if (otherTools.childCount < 3) rightMargin = dashboardDp(4)
             })
         }
 
@@ -600,14 +600,14 @@ Language detection aur voice assignment Python script ke current rules par based
                 android.widget.Toast.makeText(this, "No running task yet.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
-        page.addView(otherTools, LinearLayout.LayoutParams(-1, dp(57)))
+        page.addView(otherTools, LinearLayout.LayoutParams(-1, dashboardDp(57)))
 
 
 
         val footerPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dashboardDp(12), dashboardDp(8), dashboardDp(12), dashboardDp(8))
             background = rounded(0xFF102B3D.toInt(), 16f, 0xFF24576A.toInt())
         }
         footerPanel.addView(TextView(this).apply {
@@ -618,16 +618,26 @@ Language detection aur voice assignment Python script ke current rules par based
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(0xFFB9F5E9.toInt())
         })
-        footerPanel.addView(TextView(this).apply {
+        footerPanel.addView(TextView(this    // Scale dashboard-only spacing and fixed tile heights on compact phones.
+    // System-bar insets remain measured in real pixels and are never scaled.
+    private fun dashboardDp(value: Int): Int {
+        val density = resources.displayMetrics.density
+        val screenHeightDp = resources.displayMetrics.heightPixels / density
+        val estimatedUsableHeightDp = screenHeightDp - 96f
+        val scale = (estimatedUsableHeightDp / 540f).coerceIn(0.78f, 1f)
+        return (value * density * scale + 0.5f).toInt()
+    }
+
+).apply {
             text = "NICE SCRIPT PLAYER"
             textSize = 9f
             letterSpacing = 0.18f
             gravity = Gravity.CENTER
             setTextColor(0xFF8FAFC2.toInt())
-            setPadding(0, dp(5), 0, 0)
+            setPadding(0, dashboardDp(5), 0, 0)
         })
         page.addView(footerPanel, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-            topMargin = dp(8)
+            topMargin = dashboardDp(8)
         })
 
         setContentView(page)
