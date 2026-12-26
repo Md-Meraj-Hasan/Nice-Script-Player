@@ -355,25 +355,33 @@ Language detection aur voice assignment Python script ke current rules par based
         }
         dashboardPage = page
         page.setOnApplyWindowInsetsListener { view, insets ->
-            val safe = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                insets.getInsets(
+            val left: Int
+            val top: Int
+            val right: Int
+            val bottom: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val safe = insets.getInsets(
                     android.view.WindowInsets.Type.systemBars() or
                         android.view.WindowInsets.Type.displayCutout()
                 )
+                left = safe.left
+                top = safe.top
+                right = safe.right
+                bottom = safe.bottom
             } else {
                 @Suppress("DEPRECATION")
-                android.graphics.Insets.of(
-                    insets.systemWindowInsetLeft,
-                    insets.systemWindowInsetTop,
-                    insets.systemWindowInsetRight,
-                    insets.systemWindowInsetBottom
-                )
+                run {
+                    left = insets.systemWindowInsetLeft
+                    top = insets.systemWindowInsetTop
+                    right = insets.systemWindowInsetRight
+                    bottom = insets.systemWindowInsetBottom
+                }
             }
             view.setPadding(
-                safe.left + dp(14),
-                safe.top + dp(9),
-                safe.right + dp(14),
-                safe.bottom + dp(8)
+                left + dp(14),
+                top + dp(9),
+                right + dp(14),
+                bottom + dp(8)
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 android.view.WindowInsets.CONSUMED
@@ -623,6 +631,7 @@ Language detection aur voice assignment Python script ke current rules par based
         })
 
         setContentView(page)
+        page.requestApplyInsets()
     }
 
     private fun applySystemBarTheme() {
