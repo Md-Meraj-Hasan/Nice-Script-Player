@@ -618,17 +618,7 @@ Language detection aur voice assignment Python script ke current rules par based
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(0xFFB9F5E9.toInt())
         })
-        footerPanel.addView(TextView(this    // Scale dashboard-only spacing and fixed tile heights on compact phones.
-    // System-bar insets remain measured in real pixels and are never scaled.
-    private fun dashboardDp(value: Int): Int {
-        val density = resources.displayMetrics.density
-        val screenHeightDp = resources.displayMetrics.heightPixels / density
-        val estimatedUsableHeightDp = screenHeightDp - 96f
-        val scale = (estimatedUsableHeightDp / 540f).coerceIn(0.78f, 1f)
-        return (value * density * scale + 0.5f).toInt()
-    }
-
-).apply {
+        footerPanel.addView(TextView(this).apply {
             text = "NICE SCRIPT PLAYER"
             textSize = 9f
             letterSpacing = 0.18f
@@ -642,6 +632,16 @@ Language detection aur voice assignment Python script ke current rules par based
 
         setContentView(page)
         page.requestApplyInsets()
+    }
+
+    // Scale dashboard-only spacing and fixed tile heights on compact phones.
+    // System-bar insets remain measured in real pixels and are never scaled.
+    private fun dashboardDp(value: Int): Int {
+        val density = resources.displayMetrics.density
+        val screenHeightDp = resources.displayMetrics.heightPixels / density
+        val estimatedUsableHeightDp = screenHeightDp - 96f
+        val scale = (estimatedUsableHeightDp / 540f).coerceIn(0.78f, 1f)
+        return (value * density * scale + 0.5f).toInt()
     }
 
     private fun applySystemBarTheme() {
