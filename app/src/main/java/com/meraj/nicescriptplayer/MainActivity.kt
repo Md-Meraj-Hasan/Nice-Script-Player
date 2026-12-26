@@ -48,6 +48,9 @@ class MainActivity : Activity() {
     private var terminalText: TextView? = null
     private var terminalStatus: TextView? = null
     private var terminalScroll: ScrollView? = null
+    private var dashboardPage: LinearLayout? = null
+    private var themeButton: TextView? = null
+    private var isLightTheme: Boolean = false
     private val sections = listOf(
         "Book Reader" to "book_read1.py",
         "Cartoon Talking" to "cartoon_talking.py",
@@ -329,6 +332,14 @@ Language detection aur voice assignment Python script ke current rules par based
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isLightTheme = prefs.getBoolean("light_theme", false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
         buildScreen()
         refreshFolderStatus()
 
@@ -339,9 +350,47 @@ Language detection aur voice assignment Python script ke current rules par based
         // into clear sections below. The content expands to use the screen.
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF081322.toInt())
+            setBackgroundColor(if (isLightTheme) 0xFFF3F6FA.toInt() else 0xFF081322.toInt())
             setPadding(dp(14), dp(9), dp(14), dp(8))
         }
+        dashboardPage = page
+        page.setOnApplyWindowInsetsListener { view, insets ->
+            val safe = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(
+                    android.view.WindowInsets.Type.systemBars() or
+                        android.view.WindowInsets.Type.displayCutout()
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                android.graphics.Insets.of(
+                    insets.systemWindowInsetLeft,
+                    insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight,
+                    insets.systemWindowInsetBottom
+                )
+            }
+            view.setPadding(
+                safe.left + dp(14),
+                safe.top + dp(9),
+                safe.right + dp(14),
+                safe.bottom + dp(8)
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.view.WindowInsets.CONSUMED
+            } else {
+                @Suppress("DEPRECATION")
+                insets.consumeSystemWindowInsets()
+            }
+        }
+        window.decorView.systemUiVisibility =
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                if (isLightTheme) {
+                    android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                        android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                } else 0
+        applySystemBarTheme()
 
         // Retain internal status targets used by background task callbacks.
         // The compact home row no longer displays separate status cards.
@@ -357,15 +406,37 @@ Language detection aur voice assignment Python script ke current rules par based
                 intArrayOf(0xFF124B68.toInt(), 0xFF176B70.toInt(), 0xFF303E78.toInt())
             ).apply { cornerRadius = dp(18).toFloat() }
         }
-        header.addView(TextView(this).apply {
+        val headerTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerTop.addView(TextView(this).apply {
             text = "NICE SCRIPT PLAYER"
-            textSize = 22f
-            letterSpacing = 0.035f
-            gravity = Gravity.CENTER
+            textSize = 21f
+            letterSpacing = 0.025f
+            gravity = Gravity.CENTER_VERTICAL
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
             setTextColor(0xFFFFFFFF.toInt())
             maxLines = 1
-        }, LinearLayout.LayoutParams(-1, -2))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        themeButton = TextView(this).apply {
+            text = if (isLightTheme) "☀️ LIGHT" else "🌙 DARK"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            background = rounded(0x44334455, 12f, 0x88FFFFFF.toInt())
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                isLightTheme = !isLightTheme
+                prefs.edit().putBoolean("light_theme", isLightTheme).apply()
+                applyDashboardTheme()
+            }
+        }
+        headerTop.addView(themeButton, LinearLayout.LayoutParams(-2, -2))
+        header.addView(headerTop, LinearLayout.LayoutParams(-1, -2))
         header.addView(TextView(this).apply {
             text = "CREATE  •  SPEAK  •  SHARE"
             textSize = 10f
@@ -552,6 +623,30 @@ Language detection aur voice assignment Python script ke current rules par based
         })
 
         setContentView(page)
+    }
+
+    private fun applySystemBarTheme() {
+        val barColor = if (isLightTheme) 0xFFF3F6FA.toInt() else 0xFF081322.toInt()
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+        var flags = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        if (isLightTheme) {
+            flags = flags or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        window.decorView.systemUiVisibility = flags
+        dashboardPage?.setBackgroundColor(barColor)
+    }
+
+    private fun applyDashboardTheme() {
+        applySystemBarTheme()
+        themeButton?.text = if (isLightTheme) "☀️ LIGHT" else "🌙 DARK"
     }
 
     private fun dp(value: Int): Int =
